@@ -841,6 +841,13 @@ function placeSlug(id){
 }
 function personPath(id){ return `/personer/${personSlug(id)}/`; }
 function placePath(id){ return `/gardar/${placeSlug(id)}/`; }
+function storyPath(id="",chapter=0){
+  const params=new URLSearchParams();
+  if(id)params.set("person",personSlug(id));
+  if(chapter>0)params.set("kapitel",String(chapter+1));
+  const query=params.toString();
+  return `/berattelser/${query?`?${query}`:""}`;
+}
 function emigrantPath(id){
   const branch = EMIGRANT_BRANCHES[id];
   return `/emigranter/${branch?.slug || personSlug(id)}/`;
@@ -1015,6 +1022,51 @@ function setMeta(title, description, path="/", jsonLd=null){
   if(structured) structured.textContent = jsonLd ? JSON.stringify(jsonLd) : "";
 }
 function resetMetaForPage(mode){
+  if(mode === "upptack"){
+    setMeta(
+      "Upptäck familjearkivet - Nilsson/Bengtsson släktträd",
+      "Upptäck personer, gårdar, bilder och emigrantspår ur Nilsson/Bengtsson-släktens dokumenterade familjearkiv.",
+      "/upptack/",
+      {"@context":"https://schema.org","@type":"CollectionPage","name":"Upptäck familjearkivet","url":absoluteUrl('/upptack/')}
+    );
+    return;
+  }
+  if(mode === "kallarkiv"){
+    setMeta(
+      "Källarkiv - Nilsson/Bengtsson släktträd",
+      "Sökbara källhänvisningar till personer, gårdar, platser och emigrantgrenar i Nilsson/Bengtsson-släktens familjearkiv.",
+      "/kallor/",
+      {"@context":"https://schema.org","@type":"CollectionPage","name":"Källarkiv","url":absoluteUrl('/kallor/')}
+    );
+    return;
+  }
+  if(mode === "berattelser"){
+    setMeta(
+      "Berättelseläge - Nilsson/Bengtsson släktträd",
+      "Läs dokumenterade livshistorier kapitel för kapitel med bilder, tidslinjer, platser och familjerelationer.",
+      "/berattelser/",
+      {"@context":"https://schema.org","@type":"WebApplication","name":"Berättelseläge","url":absoluteUrl('/berattelser/'),"applicationCategory":"GenealogyApplication"}
+    );
+    return;
+  }
+  if(mode === "kartresa"){
+    setMeta(
+      "Historisk kartresa - Nilsson/Bengtsson släktträd",
+      "Följ släktingars dokumenterade livshändelser kronologiskt mellan gårdar, orter och socknar på en interaktiv karta.",
+      "/kartresa/",
+      {"@context":"https://schema.org","@type":"WebApplication","name":"Historisk kartresa","url":absoluteUrl('/kartresa/'),"applicationCategory":"GenealogyApplication"}
+    );
+    return;
+  }
+  if(mode === "slaktskap"){
+    setMeta(
+      "Hur är vi släkt? - Nilsson/Bengtsson släktträd",
+      "Jämför två personer och följ den dokumenterade släktkedjan mellan dem i Nilsson/Bengtsson familjearkiv.",
+      "/slaktskap/",
+      {"@context":"https://schema.org","@type":"WebApplication","name":"Hur är vi släkt?","url":absoluteUrl('/slaktskap/'),"applicationCategory":"GenealogyApplication"}
+    );
+    return;
+  }
   if(mode === "personarkiv"){
     setMeta(
       "Personarkiv - Nilsson/Bengtsson släktträd",
@@ -1119,21 +1171,27 @@ function inferImageCategory(caption, src, fallback=""){
   if(/föremål|smycke|ring|medalj|verktyg|redskap|möbel|bibel|postilla/.test(text)) return "object";
   return fallback;
 }
+function imagePersonIds(item){
+  return [...new Set([item?.personIds,item?.taggedPersonIds].flatMap(ids=>Array.isArray(ids) ? ids : String(ids || "").split(",")).map(id=>String(id || "").trim()).filter(Boolean))];
+}
 function parseImageValue(item, fallbackCategory=""){
   if(typeof item === "string"){
     const parts = item.split("|").map(part=>part.trim());
     const src = parts.shift() || "";
+    let personIds = [];
+    if(/^tags?:/i.test(parts.at(-1) || "")) personIds = [...new Set(parts.pop().replace(/^tags?:/i,"").split(",").map(id=>id.trim()).filter(Boolean))];
     const explicitCategory = normalizeImageCategory(parts.at(-1));
     if(explicitCategory) parts.pop();
     const caption = parts.join(" | ").trim();
-    return {src,caption,category:explicitCategory || inferImageCategory(caption,src,fallbackCategory)};
+    return {src,caption,category:explicitCategory || inferImageCategory(caption,src,fallbackCategory),...(personIds.length ? {personIds} : {})};
   }
   const src = item?.src || item?.url || "";
   const caption = item?.caption || item?.alt || "";
   return {
     src,
     caption,
-    category:normalizeImageCategory(item?.category || item?.type) || inferImageCategory(caption,src,fallbackCategory)
+    category:normalizeImageCategory(item?.category || item?.type) || inferImageCategory(caption,src,fallbackCategory),
+    ...(imagePersonIds(item).length ? {personIds:imagePersonIds(item)} : {})
   };
 }
 function normalizedImages(record, includeProfile=false){
@@ -1147,8 +1205,25 @@ function normalizedImages(record, includeProfile=false){
   if(includeProfile && profile && profile !== PERSON_PLACEHOLDER && !rows.some(row=>row.src === profile)) rows.unshift({src:profile,caption:`Porträtt av ${record.name || "personen"}`,category:"person"});
   return rows;
 }
-function detailImagesHTML(record, includeProfile=false){
-  const images = normalizedImages(record, includeProfile);
+function personGalleryImages(personId){
+  const person = PEOPLE[personId];
+  if(!person) return [];
+  const rows = normalizedImages(person,true);
+  Object.entries(PEOPLE).forEach(([ownerId,record])=>{
+    if(ownerId === personId) return;
+    normalizedImages(record).forEach(image=>{if(imagePersonIds(image).includes(personId)) rows.push(image);});
+  });
+  visiblePlaces().forEach(place=>normalizedImages(place).forEach(image=>{if(imagePersonIds(image).includes(personId)) rows.push(image);}));
+  const merged = new Map();
+  rows.forEach(image=>{
+    const current = merged.get(image.src);
+    if(!current) merged.set(image.src,image);
+    else merged.set(image.src,{...current,caption:current.caption || image.caption,category:current.category || image.category,personIds:[...new Set([...imagePersonIds(current),...imagePersonIds(image)])]});
+  });
+  return [...merged.values()];
+}
+function detailImagesHTML(record, includeProfile=false, personId=""){
+  const images = personId ? personGalleryImages(personId) : normalizedImages(record, includeProfile);
   if(!images.length) return '<p class="detail-empty">Inga bilder är inlagda ännu.</p>';
   return `<p class="detail-media-summary">${images.length} ${images.length === 1 ? "bild" : "bilder"} i galleriet</p><div class="detail-media-grid">${images.map((item,index)=>`<figure class="detail-media"><button class="detail-media-button" type="button" data-gallery-item data-gallery-index="${index}" data-gallery-src="${escapeHtml(item.src)}" data-gallery-caption="${escapeHtml(item.caption || "Bild ur familjearkivet")}" aria-label="Öppna bild ${index + 1} av ${images.length}"><img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.caption || record.name || "Arkivbild")}" loading="lazy" onerror="this.closest('figure').style.display='none'"><figcaption>${escapeHtml(item.caption || "Bild ur familjearkivet")}<br><span class="gallery-category">${escapeHtml(IMAGE_CATEGORY_LABELS[item.category] || "Bild")}</span></figcaption></button></figure>`).join("")}</div>`;
 }
@@ -1275,6 +1350,7 @@ function renderPersonDetail(id){
         ${personPortraitHTML(p,"detail-photo",`Porträtt av ${p.name}`,"eager")}
         <div class="detail-actions">
           <button class="btn" type="button" data-show-in-tree="${escapeHtml(id)}">Visa i trädet</button>
+          <a class="btn" href="${escapeHtml(storyPath(id))}" data-open-story="${escapeHtml(id)}"><i data-lucide="book-open" aria-hidden="true"></i><span>Berättelseläge</span></a>
           ${EMIGRANT_BRANCHES[id] ? `<a class="btn" href="${escapeHtml(emigrantPath(id))}" data-open-emigrant="${escapeHtml(id)}">Visa emigrantgren</a>` : ""}
           ${adminEditLinkHTML("person",id,p.name)}
           ${shareButtonHTML({title:p.name,text:`Läs om ${p.name} i Nilsson/Bengtsson släktträd.`,path:personPath(id),restricted:p.isLiving === true || ["family","private"].includes(p.visibility)})}
@@ -1298,7 +1374,7 @@ function renderPersonDetail(id){
         </section>
         <section class="detail-section">
           <h3>Bilder</h3>
-          ${detailImagesHTML(p, true)}
+          ${detailImagesHTML(p, true, id)}
         </section>
         <section class="detail-section">
           <h3>Källor</h3>
@@ -1615,8 +1691,575 @@ function renderEmigrantPersonDetail(branchId,personId){
   </aside></div>`;
   detail.classList.add('open'); refreshPageIcons(); detail.scrollIntoView({behavior:'smooth',block:'start'}); return true;
 }
+function buildRelationshipGraph(people=PEOPLE, partners=PARTNER){
+  const graph = Object.fromEntries(Object.keys(people || {}).map(id=>[id,[]]));
+  const add = (from,to,relation)=>{
+    if(!from || !to || !graph[from] || !graph[to]) return;
+    if(!graph[from].some(edge=>edge.id === to && edge.relation === relation)) graph[from].push({id:to,relation});
+  };
+  Object.entries(people || {}).forEach(([id,person])=>{
+    (person.parents || []).forEach(parentId=>{
+      add(id,parentId,"parent");
+      add(parentId,id,"child");
+    });
+    (person.children || []).forEach(childId=>{
+      add(id,childId,"child");
+      add(childId,id,"parent");
+    });
+  });
+  Object.entries(partners || {}).forEach(([id,partnerId])=>{
+    add(id,partnerId,"partner");
+    add(partnerId,id,"partner");
+  });
+  return graph;
+}
+function findRelationshipPath(fromId,toId,people=PEOPLE,partners=PARTNER){
+  if(!people?.[fromId] || !people?.[toId]) return [];
+  if(fromId === toId) return [{id:fromId,relation:null}];
+  const graph = buildRelationshipGraph(people,partners);
+  const queue = [[{id:fromId,relation:null}]];
+  const visited = new Set([fromId]);
+  while(queue.length){
+    const path = queue.shift();
+    const current = path[path.length - 1].id;
+    for(const edge of graph[current] || []){
+      if(visited.has(edge.id)) continue;
+      const nextPath = [...path,{id:edge.id,relation:edge.relation}];
+      if(edge.id === toId) return nextPath;
+      visited.add(edge.id);
+      queue.push(nextPath);
+    }
+  }
+  return [];
+}
+function relationshipDescription(path,people=PEOPLE){
+  if(!path.length) return "Ingen dokumenterad koppling hittades.";
+  const from = people[path[0].id]?.name || "Den första personen";
+  const to = people[path[path.length - 1].id]?.name || "Den andra personen";
+  const relations = path.slice(1).map(step=>step.relation);
+  if(!relations.length) return `${from} och ${to} är samma person.`;
+  if(relations.length === 1 && relations[0] === "partner") return `${from} och ${to} är registrerade som makar eller partner.`;
+  if(relations.every(relation=>relation === "parent")){
+    if(relations.length === 1) return `${to} är förälder till ${from}.`;
+    if(relations.length === 2) return `${to} är mor- eller farförälder till ${from}.`;
+    return `${to} är en direkt ana ${relations.length} generationer bakåt till ${from}.`;
+  }
+  if(relations.every(relation=>relation === "child")){
+    if(relations.length === 1) return `${to} är barn till ${from}.`;
+    if(relations.length === 2) return `${to} är barnbarn till ${from}.`;
+    return `${to} är en direkt ättling ${relations.length} generationer framåt från ${from}.`;
+  }
+  if(relations.length === 2 && relations[0] === "parent" && relations[1] === "child") return `${from} och ${to} är syskon.`;
+  if(relations.includes("partner")) return `${from} och ${to} hör ihop genom ${relations.length} dokumenterade familjeled, varav minst ett är ingifte.`;
+  return `${from} och ${to} hör ihop genom ${relations.length} dokumenterade släktled.`;
+}
+function relationshipConnectorLabel(relation){
+  if(relation === "parent") return "är barn till";
+  if(relation === "child") return "är förälder till";
+  return "är make, maka eller partner till";
+}
+function relationshipPersonCardHTML(id){
+  const person = PEOPLE[id];
+  if(!person) return "";
+  const dates = [person.born ? `född ${person.born}` : "",person.died ? `död ${person.died}` : ""].filter(Boolean).join(" · ");
+  const branch = personBranchLabel(id).label;
+  return `<a class="relationship-person-link" href="${escapeHtml(personPath(id))}" data-open-person="${escapeHtml(id)}">
+    ${personPortraitHTML(person,"relationship-person-photo",person.name)}
+    <span class="relationship-person-copy"><strong>${escapeHtml(person.name)}</strong><span>${escapeHtml([dates,branch].filter(Boolean).join(" · "))}</span></span>
+  </a>`;
+}
+function renderRelationshipResult(){
+  const result = document.getElementById('relationshipResult');
+  const fromId = document.getElementById('relationshipFrom')?.value || "";
+  const toId = document.getElementById('relationshipTo')?.value || "";
+  if(!result) return;
+  if(!fromId || !toId){
+    result.hidden = true;
+    result.replaceChildren();
+    return;
+  }
+  const path = findRelationshipPath(fromId,toId);
+  result.hidden = false;
+  if(!path.length){
+    result.innerHTML = `<div class="relationship-result-head"><p class="sec-kicker">Resultat</p><h2>Ingen dokumenterad väg hittades</h2><p>Det betyder inte säkert att personerna saknar släktskap, bara att den ännu inte går att följa genom relationerna som finns i familjearkivet.</p></div>`;
+    return;
+  }
+  const chain = path.map((step,index)=>{
+    const connector = index ? `<div class="relationship-chain-connector"><span class="relationship-chain-line" aria-hidden="true"></span><span>${escapeHtml(relationshipConnectorLabel(step.relation))}</span></div>` : "";
+    return `${connector}<li class="relationship-chain-item"><span aria-hidden="true"></span>${relationshipPersonCardHTML(step.id)}</li>`;
+  }).join("");
+  const steps = path.length - 1;
+  result.innerHTML = `<div class="relationship-result-head"><p class="sec-kicker">Dokumenterad koppling</p><h2>${escapeHtml(relationshipDescription(path))}</h2><p>${steps === 0 ? "En person vald i båda fälten." : `Den kortaste registrerade kedjan består av ${steps} ${steps === 1 ? "familjeled" : "familjeled"}.`}</p></div><ol class="relationship-chain">${chain}</ol>`;
+}
+function refreshRelationshipSelects(){
+  ['relationshipFrom','relationshipTo'].forEach(id=>{
+    const select = document.getElementById(id);
+    if(!select) return;
+    const value = select.value;
+    select.innerHTML = selectOptions();
+    if(value && PEOPLE[value]) select.value = value;
+    enhancePersonPicker(select);
+    syncPersonPicker(select);
+  });
+}
+function initRelationshipFinder(){
+  const form = document.getElementById('relationshipForm');
+  const from = document.getElementById('relationshipFrom');
+  const to = document.getElementById('relationshipTo');
+  const swap = document.getElementById('relationshipSwap');
+  if(!form || !from || !to) return;
+  refreshRelationshipSelects();
+  if(!from.dataset.defaultApplied){
+    const axelId = Object.keys(PEOPLE).find(id=>nameKey(PEOPLE[id]?.name) === "axel nilsson");
+    if(axelId) from.value = axelId;
+    from.dataset.defaultApplied = "true";
+    syncPersonPicker(from);
+  }
+  if(form.dataset.bound !== "true"){
+    form.addEventListener('submit',event=>{ event.preventDefault(); renderRelationshipResult(); });
+    [from,to].forEach(select=>select.addEventListener('change',()=>{ if(from.value && to.value) renderRelationshipResult(); else renderRelationshipResult(); }));
+    swap?.addEventListener('click',()=>{
+      [from.value,to.value] = [to.value,from.value];
+      syncPersonPicker(from);
+      syncPersonPicker(to);
+      renderRelationshipResult();
+    });
+    form.dataset.bound = "true";
+  }
+  renderRelationshipResult();
+  refreshPageIcons();
+}
+function journeyPlaceMentionIndex(place,text){
+  const haystack = ` ${normalizeSearchText(text)} `;
+  return [place?.name,...placeAliases(place),...(place?.formerNames || [])].reduce((best,name)=>{
+    const needle = normalizeSearchText(name);
+    if(!needle) return best;
+    const index = haystack.indexOf(` ${needle} `);
+    return index < 0 ? best : Math.min(best,index);
+  },Infinity);
+}
+function journeyPlacesForText(text,places=PLACES){
+  return (places || []).map(place=>({place,index:journeyPlaceMentionIndex(place,text)}))
+    .filter(row=>Number.isFinite(row.index))
+    .sort((a,b)=>a.index-b.index || String(b.place.name).length-String(a.place.name).length)
+    .filter((row,index,rows)=>rows.findIndex(candidate=>candidate.place.id === row.place.id) === index)
+    .map(row=>row.place);
+}
+function journeyEventConfidence(text,personStatus="open"){
+  if(/möjlig|möjligen|svårläst|osäker|sannolik|trolig|hypotes|inte (?:säker|bekräftad)/i.test(String(text || ""))) return "Osäker eller preliminär uppgift";
+  return STATUS_LABEL[personStatus] || "Dokumenterad uppgift";
+}
+function buildPersonJourney(personId,people=PEOPLE,places=PLACES){
+  const person = people?.[personId];
+  if(!person) return [];
+  const timeline = person.timeline?.length ? person.timeline : buildTimeline(person);
+  return timeline.map(([date,text],index)=>{
+    const mentionedPlaces = journeyPlacesForText(`${date} ${text}`,places);
+    return {
+      index,
+      date:String(date || "Datum saknas"),
+      text:String(text || "Händelse utan beskrivning."),
+      places:mentionedPlaces,
+      mappedPlaces:mentionedPlaces.filter(hasCoords),
+      confidence:journeyEventConfidence(text,person.status)
+    };
+  });
+}
+function journeyRouteStops(events){
+  const stops=[];
+  (events || []).forEach((event,eventIndex)=>{
+    (event.mappedPlaces || []).forEach(place=>{
+      const previous=stops[stops.length-1];
+      if(previous?.place.id === place.id) previous.eventIndex = eventIndex;
+      else stops.push({place,eventIndex});
+    });
+  });
+  return stops;
+}
+function bestJourneyPersonId(people=PEOPLE,places=PLACES){
+  return Object.keys(people || {}).map(id=>{
+    const events=buildPersonJourney(id,people,places);
+    const mappedPlaces=new Set(events.flatMap(event=>event.mappedPlaces.map(place=>place.id)));
+    return {id,score:mappedPlaces.size*100+events.filter(event=>event.mappedPlaces.length).length};
+  }).sort((a,b)=>b.score-a.score || String(people[a.id]?.name).localeCompare(String(people[b.id]?.name),'sv'))[0]?.id || "";
+}
+let journeyMap=null;
+let journeyMapLayer=null;
+let journeyRouteLine=null;
+let journeyTravelledLine=null;
+let journeyMapMarkers=new Map();
+let journeyCurrentPersonId="";
+let journeyCurrentEvents=[];
+let journeyCurrentIndex=0;
+let journeyPlaybackTimer=null;
+function journeyMarkerIcon(number,active=false){
+  return L.divIcon({className:"journey-marker-shell",html:`<span class="journey-marker-label${active ? " active" : ""}">${number}</span>`,iconSize:[34,34],iconAnchor:[17,17]});
+}
+function stopJourneyPlayback(){
+  if(journeyPlaybackTimer){ window.clearInterval(journeyPlaybackTimer); journeyPlaybackTimer=null; }
+  const button=document.getElementById('journeyPlay');
+  if(button){
+    button.innerHTML='<i data-lucide="play" aria-hidden="true"></i><span>Spela resan</span>';
+    button.setAttribute('aria-label','Spela kartresan');
+    refreshPageIcons();
+  }
+}
+function updateJourneyMap(index,moveMap=true){
+  if(!journeyMap || !window.L) return;
+  const stops=journeyRouteStops(journeyCurrentEvents);
+  const travelled=stops.filter(stop=>stop.eventIndex <= index).map(stop=>[stop.place.lat,stop.place.lng]);
+  journeyTravelledLine?.setLatLngs(travelled);
+  const event=journeyCurrentEvents[index];
+  const activePlace=[...(event?.mappedPlaces || [])].pop();
+  journeyMapMarkers.forEach((row,placeId)=>row.marker.setIcon(journeyMarkerIcon(row.number,placeId === activePlace?.id)));
+  if(moveMap && activePlace){
+    const zoom=Math.max(8,Math.min(14,activePlace.zoom || 11));
+    journeyMap.flyTo([activePlace.lat,activePlace.lng],zoom,{duration:.75});
+  }
+}
+function renderJourneyMapRoute(events){
+  if(!journeyMap || !window.L) return;
+  journeyMapLayer?.clearLayers();
+  journeyMapMarkers=new Map();
+  const stops=journeyRouteStops(events);
+  const points=stops.map(stop=>[stop.place.lat,stop.place.lng]);
+  if(points.length){
+    journeyRouteLine=L.polyline(points,{color:'#8A938E',weight:3,opacity:.52,dashArray:'5 7'}).addTo(journeyMapLayer);
+    journeyTravelledLine=L.polyline([],{color:'#245A3B',weight:5,opacity:.9}).addTo(journeyMapLayer);
+  }
+  stops.forEach(stop=>{
+    if(journeyMapMarkers.has(stop.place.id)) return;
+    const markerNumber=journeyMapMarkers.size+1;
+    const marker=L.marker([stop.place.lat,stop.place.lng],{icon:journeyMarkerIcon(markerNumber)}).addTo(journeyMapLayer);
+    marker.bindTooltip(`${stop.place.name} · ${journeyCurrentEvents[stop.eventIndex]?.date || ""}`);
+    marker.on('click',()=>renderJourneyStep(stop.eventIndex));
+    journeyMapMarkers.set(stop.place.id,{marker,number:markerNumber});
+  });
+  if(points.length > 1) journeyMap.fitBounds(L.latLngBounds(points),{padding:[36,36],animate:false});
+  else if(points.length === 1) journeyMap.setView(points[0],11,{animate:false});
+  updateJourneyMap(journeyCurrentIndex,false);
+}
+async function initJourneyMap(){
+  const mapElement=document.getElementById('journeyMap');
+  const empty=document.getElementById('journeyMapEmpty');
+  if(!mapElement || !empty) return;
+  if(journeyMap){
+    window.requestAnimationFrame(()=>journeyMap.invalidateSize({pan:false}));
+    renderJourneyMapRoute(journeyCurrentEvents);
+    return;
+  }
+  empty.style.display='grid';
+  empty.textContent='Kartan laddas …';
+  try{
+    await Promise.all([
+      loadExternalStylesheet("https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"),
+      loadExternalScript("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js")
+    ]);
+  }catch(error){}
+  if(!window.L){
+    empty.textContent='Kartan kunde inte laddas. Tidslinjen fungerar ändå och kartan visas när sidan har nätåtkomst.';
+    return;
+  }
+  empty.style.display='none';
+  journeyMap=L.map(mapElement,{scrollWheelZoom:false}).setView([57.04,12.4],8);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap'}).addTo(journeyMap);
+  journeyMapLayer=L.layerGroup().addTo(journeyMap);
+  renderJourneyMapRoute(journeyCurrentEvents);
+}
+function journeyPlaceLinksHTML(event){
+  if(!event.places.length) return '<span class="journey-unmapped">Ingen plats nämns i denna händelse</span>';
+  return event.places.map(place=>`<a class="journey-place-link" href="${escapeHtml(placePath(place.id))}" data-open-place="${escapeHtml(place.id)}"><i data-lucide="map-pin" aria-hidden="true"></i><span>${escapeHtml(place.name)}${hasCoords(place) ? "" : " · kartpunkt saknas"}</span></a>`).join("");
+}
+function renderJourneyStep(index,moveMap=true){
+  if(!journeyCurrentEvents.length) return;
+  journeyCurrentIndex=Math.max(0,Math.min(Number(index) || 0,journeyCurrentEvents.length-1));
+  const event=journeyCurrentEvents[journeyCurrentIndex];
+  const range=document.getElementById('journeyRange');
+  if(range) range.value=String(journeyCurrentIndex);
+  document.getElementById('journeyStepCount').textContent=`Steg ${journeyCurrentIndex+1} av ${journeyCurrentEvents.length}`;
+  document.getElementById('journeyPrevious').disabled=journeyCurrentIndex === 0;
+  document.getElementById('journeyNext').disabled=journeyCurrentIndex === journeyCurrentEvents.length-1;
+  document.getElementById('journeyEvent').innerHTML=`<p class="journey-event-date">${escapeHtml(event.date)}</p><p class="journey-event-text">${linkPersonNames(event.text)}</p><div class="journey-event-places">${journeyPlaceLinksHTML(event)}</div><span class="journey-confidence">${escapeHtml(event.confidence)}</span>`;
+  document.querySelectorAll('[data-journey-step]').forEach((button,buttonIndex)=>{
+    button.classList.toggle('active',buttonIndex === journeyCurrentIndex);
+    if(buttonIndex === journeyCurrentIndex) button.setAttribute('aria-current','step');
+    else button.removeAttribute('aria-current');
+  });
+  updateJourneyMap(journeyCurrentIndex,moveMap);
+  refreshPageIcons();
+}
+function renderHistoricalJourney(personId){
+  const person=PEOPLE[personId];
+  if(!person) return;
+  stopJourneyPlayback();
+  const picker=document.getElementById('journeyPerson');
+  if(picker && picker.value !== personId){ picker.value=personId; syncPersonPicker(picker); }
+  journeyCurrentPersonId=personId;
+  journeyCurrentEvents=buildPersonJourney(personId);
+  journeyCurrentIndex=0;
+  const mappedStops=journeyRouteStops(journeyCurrentEvents);
+  document.getElementById('journeyPersonSummary').innerHTML=`${personPortraitHTML(person,'journey-person-photo',person.name)}<div><h2>${escapeHtml(person.name)}</h2><p>${escapeHtml([person.born ? `född ${person.born}` : "",person.role].filter(Boolean).join(' · ') || 'Person i familjearkivet')}</p></div>`;
+  const personLink=document.getElementById('journeyPersonLink');
+  personLink.href=personPath(personId);
+  personLink.dataset.openPerson=personId;
+  const range=document.getElementById('journeyRange');
+  range.max=String(Math.max(0,journeyCurrentEvents.length-1));
+  range.value='0';
+  range.disabled=journeyCurrentEvents.length < 2;
+  document.getElementById('journeyMappedCount').textContent=`${mappedStops.length} ${mappedStops.length === 1 ? 'kartlagt stopp' : 'kartlagda stopp'}`;
+  const timeline=document.getElementById('journeyTimeline');
+  timeline.innerHTML=journeyCurrentEvents.length ? journeyCurrentEvents.map((event,index)=>`<li><button class="journey-step${index === 0 ? ' active' : ''}" type="button" data-journey-step="${index}"${index === 0 ? ' aria-current="step"' : ''}><span class="journey-step-date">${escapeHtml(event.date)}</span><span class="journey-step-text">${escapeHtml(event.text)}</span><span class="journey-step-place">${escapeHtml(event.places.map(place=>place.name).join(' → ') || 'Ingen kartlagd plats')}</span></button></li>`).join('') : '<li class="detail-empty">Ingen livslinje är inlagd för personen ännu.</li>';
+  if(!journeyCurrentEvents.length){
+    document.getElementById('journeyEvent').innerHTML='<p class="journey-event-text">Den här personen saknar ännu händelser i sin livslinje.</p>';
+    document.getElementById('journeyStepCount').textContent='Ingen tidslinje';
+    document.getElementById('journeyPrevious').disabled=true;
+    document.getElementById('journeyNext').disabled=true;
+  }else renderJourneyStep(0,false);
+  if(location.protocol !== 'file:' && currentRoute().startsWith('/kartresa')){
+    const url=new URL(location.href);
+    url.searchParams.set('person',personSlug(personId));
+    history.replaceState({},'',`${url.pathname}?${url.searchParams}`);
+  }
+  initJourneyMap();
+}
+function refreshJourneyPersonSelect(){
+  const select=document.getElementById('journeyPerson');
+  if(!select) return;
+  const value=select.value;
+  select.innerHTML=selectOptions();
+  if(value && PEOPLE[value]) select.value=value;
+  enhancePersonPicker(select);
+  syncPersonPicker(select);
+}
+function initHistoricalJourney(){
+  const form=document.getElementById('journeyPickerForm');
+  const select=document.getElementById('journeyPerson');
+  if(!form || !select) return;
+  refreshJourneyPersonSelect();
+  if(!select.dataset.defaultApplied){
+    const requested=new URLSearchParams(location.search).get('person');
+    select.value=(requested && findPersonBySlug(requested)) || bestJourneyPersonId();
+    select.dataset.defaultApplied='true';
+    syncPersonPicker(select);
+  }
+  if(form.dataset.bound !== 'true'){
+    form.addEventListener('submit',event=>{ event.preventDefault(); if(select.value) renderHistoricalJourney(select.value); });
+    document.getElementById('journeyRange').addEventListener('input',event=>{ stopJourneyPlayback(); renderJourneyStep(event.target.value); });
+    document.getElementById('journeyPrevious').addEventListener('click',()=>{ stopJourneyPlayback(); renderJourneyStep(journeyCurrentIndex-1); });
+    document.getElementById('journeyNext').addEventListener('click',()=>{ stopJourneyPlayback(); renderJourneyStep(journeyCurrentIndex+1); });
+    document.getElementById('journeyPlay').addEventListener('click',()=>{
+      if(journeyPlaybackTimer){ stopJourneyPlayback(); return; }
+      if(journeyCurrentEvents.length < 2) return;
+      if(journeyCurrentIndex >= journeyCurrentEvents.length-1) renderJourneyStep(0);
+      const button=document.getElementById('journeyPlay');
+      button.innerHTML='<i data-lucide="pause" aria-hidden="true"></i><span>Pausa resan</span>';
+      button.setAttribute('aria-label','Pausa kartresan');
+      refreshPageIcons();
+      journeyPlaybackTimer=window.setInterval(()=>{
+        if(journeyCurrentIndex >= journeyCurrentEvents.length-1){ stopJourneyPlayback(); return; }
+        renderJourneyStep(journeyCurrentIndex+1);
+      },2400);
+    });
+    document.getElementById('journeyTimeline').addEventListener('click',event=>{
+      const button=event.target.closest('[data-journey-step]');
+      if(!button) return;
+      stopJourneyPlayback();
+      renderJourneyStep(button.dataset.journeyStep);
+    });
+    form.dataset.bound='true';
+  }
+  renderHistoricalJourney(select.value || bestJourneyPersonId());
+}
+function buildPersonStory(personId,people=PEOPLE,places=PLACES,partners=PARTNER){
+  const person=people?.[personId];if(!person)return [];
+  const story=textItems(person.story),timeline=buildTimeline(person),chapters=[];
+  const placeIdsFor=text=>journeyPlacesForText(text,places).map(place=>place.id);
+  const add=chapter=>chapters.push({...chapter,placeIds:[...new Set(chapter.placeIds||[])]});
+  const lifeSpan=[person.born,person.died].filter(Boolean).join("–");
+  add({kind:"Inledning",title:person.name,date:lifeSpan,body:[story[0]||`${person.name} finns dokumenterad i familjearkivet.`],placeIds:placeIdsFor([person.place,story[0]].filter(Boolean).join(" "))});
+  for(let index=1;index<story.length;index+=2){
+    const body=story.slice(index,index+2);
+    add({kind:"Livshistoria",title:index===1?"Ett liv i arkivet":"Fortsättningen",date:"",body,placeIds:placeIdsFor(body.join(" "))});
+  }
+  const storyKeys=new Set(story.map(normalizeSearchText));
+  timeline.forEach(([date,text])=>{
+    if(storyKeys.has(normalizeSearchText(text)))return;
+    const placeIds=placeIdsFor(`${date} ${text}`),placeNames=placeIds.map(id=>places.find(place=>place.id===id)?.name).filter(Boolean);
+    add({kind:"Livslinje",title:placeNames.length?placeNames.join(" och "):"Ett steg i livet",date:String(date||"Datum saknas"),body:[String(text||"Händelse utan beskrivning.")],placeIds});
+  });
+  const relations=[
+    ...(person.parents||[]).map(id=>({id,label:"Förälder"})),
+    ...(partners?.[personId]?[{id:partners[personId],label:"Make eller maka"}]:[]),
+    ...(person.children||[]).map(id=>({id,label:"Barn"}))
+  ].filter((row,index,rows)=>people[row.id]&&rows.findIndex(candidate=>candidate.id===row.id)===index);
+  if(relations.length)add({kind:"Familj",title:`Familjen omkring ${person.name}`,date:"",body:["De dokumenterade familjebanden samlas här och leder vidare till varje persons egen arkivsida."],placeIds:[],relations});
+  return chapters;
+}
+function bestStoryPersonId(people=PEOPLE){
+  return Object.keys(people||{}).map(id=>{const person=people[id],score=textItems(person.story).length*20+buildTimeline(person).length*5+(person.photo&&person.photo!==PERSON_PLACEHOLDER?10:0)+(person.images||[]).length;return{id,score};}).sort((a,b)=>b.score-a.score||String(people[a.id]?.name).localeCompare(String(people[b.id]?.name),'sv'))[0]?.id||"";
+}
+function storyImageForChapter(personId,chapter,index){
+  const person=PEOPLE[personId],profile=person?.photo||person?.image;
+  if(index===0&&profile&&profile!==PERSON_PLACEHOLDER)return{src:profile,caption:`Porträtt av ${person.name}`,category:"person"};
+  for(const placeId of chapter.placeIds||[]){
+    const place=PLACES.find(row=>row.id===placeId);if(!place)continue;
+    const placeImage=normalizedImages(place)[0]||(place.coverImage?{src:place.coverImage,caption:place.name,category:"place"}:null);
+    if(placeImage)return placeImage;
+  }
+  const gallery=personGalleryImages(personId).filter(image=>image.src&&image.src!==PERSON_PLACEHOLDER);
+  return gallery.length?gallery[index%gallery.length]:null;
+}
+function storyLinksHTML(chapter){
+  const places=(chapter.placeIds||[]).map(id=>PLACES.find(place=>place.id===id)).filter(Boolean).map(place=>`<a class="story-place-link" href="${escapeHtml(placePath(place.id))}" data-open-place="${escapeHtml(place.id)}"><i data-lucide="map-pin" aria-hidden="true"></i><span>${escapeHtml(place.name)}</span></a>`);
+  const people=(chapter.relations||[]).filter(row=>PEOPLE[row.id]).map(row=>`<a class="story-person-link" href="${escapeHtml(personPath(row.id))}" data-open-person="${escapeHtml(row.id)}"><i data-lucide="user-round" aria-hidden="true"></i><span>${escapeHtml(row.label)}: ${escapeHtml(PEOPLE[row.id].name)}</span></a>`);
+  return [...places,...people].join("");
+}
+let storyCurrentPersonId="";
+let storyCurrentChapters=[];
+let storyCurrentIndex=0;
+let storyPlaybackTimer=null;
+function stopStoryPlayback(){
+  if(storyPlaybackTimer){window.clearInterval(storyPlaybackTimer);storyPlaybackTimer=null;}
+  const button=document.getElementById('storyPlay');if(!button)return;
+  button.innerHTML='<i data-lucide="play" aria-hidden="true"></i><span>Spela berättelsen</span>';
+  button.setAttribute('aria-label','Spela berättelsen');refreshPageIcons();
+}
+function renderStoryChapter(index,updateUrl=true){
+  if(!storyCurrentChapters.length)return;
+  storyCurrentIndex=Math.max(0,Math.min(Number(index)||0,storyCurrentChapters.length-1));
+  const chapter=storyCurrentChapters[storyCurrentIndex],person=PEOPLE[storyCurrentPersonId],image=storyImageForChapter(storyCurrentPersonId,chapter,storyCurrentIndex);
+  const range=document.getElementById('storyRange');range.value=String(storyCurrentIndex);
+  document.getElementById('storyChapterCount').textContent=`Kapitel ${storyCurrentIndex+1} av ${storyCurrentChapters.length}`;
+  document.getElementById('storyChapterKicker').textContent=[chapter.kind,chapter.date].filter(Boolean).join(" · ");
+  document.getElementById('storyChapterTitle').textContent=chapter.title;
+  document.getElementById('storyChapterBody').innerHTML=chapter.body.map(text=>`<p>${linkPersonNames(text)}</p>`).join("");
+  document.getElementById('storyChapterLinks').innerHTML=storyLinksHTML(chapter);
+  document.getElementById('storyPrevious').disabled=storyCurrentIndex===0;
+  document.getElementById('storyNext').disabled=storyCurrentIndex===storyCurrentChapters.length-1;
+  document.querySelectorAll('[data-story-chapter]').forEach((button,buttonIndex)=>{button.classList.toggle('active',buttonIndex===storyCurrentIndex);if(buttonIndex===storyCurrentIndex)button.setAttribute('aria-current','step');else button.removeAttribute('aria-current');});
+  const visual=document.getElementById('storyVisual'),imageElement=document.getElementById('storyImage'),fallback=document.getElementById('storyVisualFallback'),caption=document.getElementById('storyImageCaption');
+  visual.classList.toggle('document',image?.category==='document');
+  if(image){imageElement.src=image.src;imageElement.alt=image.caption||`Bild ur ${person.name}s livshistoria`;imageElement.hidden=false;fallback.hidden=true;caption.textContent=image.caption||"Bild ur familjearkivet";imageElement.onerror=()=>{imageElement.hidden=true;fallback.hidden=false;caption.textContent="";};}
+  else{imageElement.hidden=true;imageElement.removeAttribute('src');fallback.hidden=false;caption.textContent="";}
+  if(updateUrl&&location.protocol!=='file:'&&currentRoute().startsWith('/berattelser'))history.replaceState({},'',storyPath(storyCurrentPersonId,storyCurrentIndex));
+  refreshPageIcons();
+}
+function renderPersonStory(personId,initialChapter=0){
+  const person=PEOPLE[personId];if(!person)return;
+  stopStoryPlayback();storyCurrentPersonId=personId;storyCurrentChapters=buildPersonStory(personId);storyCurrentIndex=0;
+  const picker=document.getElementById('storyPerson');if(picker&&picker.value!==personId){picker.value=personId;syncPersonPicker(picker);}
+  document.getElementById('storyPersonDates').textContent=[person.born?`född ${person.born}`:"",person.died?`död ${person.died}`:""].filter(Boolean).join(" · ");
+  document.getElementById('storyMonogram').textContent=person.name.split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]).join('').toUpperCase();
+  document.getElementById('storyFallbackName').textContent=person.name;
+  const personLink=document.getElementById('storyPersonLink');personLink.href=personPath(personId);personLink.dataset.openPerson=personId;
+  const range=document.getElementById('storyRange');range.max=String(Math.max(0,storyCurrentChapters.length-1));range.disabled=storyCurrentChapters.length<2;
+  document.getElementById('storyIndex').innerHTML=storyCurrentChapters.map((chapter,index)=>`<li><button class="story-index-button${index===initialChapter?' active':''}" type="button" data-story-chapter="${index}"${index===initialChapter?' aria-current="step"':''}><span class="story-index-number">Kapitel ${index+1} · ${escapeHtml(chapter.kind)}</span><span class="story-index-title">${escapeHtml(chapter.title)}</span></button></li>`).join('');
+  renderStoryChapter(initialChapter);
+}
+function refreshStoryPersonSelect(){
+  const select=document.getElementById('storyPerson');if(!select)return;
+  const value=select.value;select.innerHTML=selectOptions();if(value&&PEOPLE[value])select.value=value;enhancePersonPicker(select);syncPersonPicker(select);
+}
+function storySearchParams(){
+  if(location.protocol==='file:')return new URLSearchParams((location.hash.split('?')[1]||''));
+  return new URLSearchParams(location.search);
+}
+function initStoryMode(){
+  const form=document.getElementById('storyPickerForm'),select=document.getElementById('storyPerson');if(!form||!select)return;
+  refreshStoryPersonSelect();
+  let initialChapter=0;
+  if(!select.dataset.defaultApplied){const params=storySearchParams(),requested=params.get('person');select.value=(requested&&findPersonBySlug(requested))||bestStoryPersonId();initialChapter=Math.max(0,(Number(params.get('kapitel'))||1)-1);select.dataset.defaultApplied='true';syncPersonPicker(select);}
+  if(form.dataset.bound!=='true'){
+    form.addEventListener('submit',event=>{event.preventDefault();if(select.value)renderPersonStory(select.value,0);});
+    document.getElementById('storyRange').addEventListener('input',event=>{stopStoryPlayback();renderStoryChapter(event.target.value);});
+    document.getElementById('storyPrevious').addEventListener('click',()=>{stopStoryPlayback();renderStoryChapter(storyCurrentIndex-1);});
+    document.getElementById('storyNext').addEventListener('click',()=>{stopStoryPlayback();renderStoryChapter(storyCurrentIndex+1);});
+    document.getElementById('storyPlay').addEventListener('click',()=>{
+      if(storyPlaybackTimer){stopStoryPlayback();return;}if(storyCurrentChapters.length<2)return;if(storyCurrentIndex>=storyCurrentChapters.length-1)renderStoryChapter(0);
+      const button=document.getElementById('storyPlay');button.innerHTML='<i data-lucide="pause" aria-hidden="true"></i><span>Pausa berättelsen</span>';button.setAttribute('aria-label','Pausa berättelsen');refreshPageIcons();
+      storyPlaybackTimer=window.setInterval(()=>{if(storyCurrentIndex>=storyCurrentChapters.length-1){stopStoryPlayback();return;}renderStoryChapter(storyCurrentIndex+1);},5200);
+    });
+    document.getElementById('storyIndex').addEventListener('click',event=>{const button=event.target.closest('[data-story-chapter]');if(!button)return;stopStoryPlayback();renderStoryChapter(button.dataset.storyChapter);document.getElementById('storyReader').scrollIntoView({behavior:'smooth',block:'start'});});
+    document.addEventListener('keydown',event=>{if(activePageMode()!=='berattelser'||['INPUT','SELECT','TEXTAREA'].includes(event.target.tagName))return;if(event.key==='ArrowLeft'){stopStoryPlayback();renderStoryChapter(storyCurrentIndex-1);}else if(event.key==='ArrowRight'){stopStoryPlayback();renderStoryChapter(storyCurrentIndex+1);}else if(event.key===' '){event.preventDefault();document.getElementById('storyPlay').click();}});
+    form.dataset.bound='true';
+  }
+  renderPersonStory(select.value||bestStoryPersonId(),initialChapter);
+}
+const DISCOVERY_KIND_LABELS={person:"Person",place:"Gård eller plats",media:"Bild ur arkivet",emigrant:"Emigrantspår"};
+let discoveryFilter="all",discoveryRound=0;
+function discoveryInitials(value){
+  return String(value||"N B").split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toLocaleUpperCase('sv');
+}
+function discoveryHash(value){
+  let hash=2166136261;
+  for(const char of String(value||"")){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619);}
+  return hash>>>0;
+}
+function discoveryCandidates(){
+  const rows=[];
+  Object.entries(PEOPLE).forEach(([id,person])=>{
+    const images=normalizedImages(person,true),summary=(person.story||[]).find(Boolean)||person.role||"Öppna personsidan för att läsa mer.";
+    rows.push({key:`person:${id}`,kind:"person",title:person.name,summary,meta:[person.born?`född ${person.born}`:"",person.died?`död ${person.died}`:"",canonicalEntityText(person.place||"")].filter(Boolean).join(" · "),image:images[0]?.src||"",href:routePersonUrl(id),openType:"person",openId:id,score:(person.story?.length||0)*3+(person.timeline?.length||0)*2+recordSources(person).length+images.length*3});
+  });
+  PLACES.forEach(place=>{
+    const images=normalizedImages(place),summary=(place.story||[]).find(Boolean)||place.note||"Öppna platsens arkivsida för att läsa mer.";
+    rows.push({key:`place:${place.id}`,kind:"place",title:place.name,summary,meta:[place.area,`${placePeople(place).length} kopplade personer`].filter(Boolean).join(" · "),image:place.coverImage||images[0]?.src||"",href:routePlaceUrl(place.id),openType:"place",openId:place.id,score:(place.story?.length||0)*3+(place.timeline?.length||0)*2+recordSources(place).length+images.length*3+placePeople(place).length});
+  });
+  galleryArchiveRows().forEach(item=>rows.push({key:`media:${item.id}`,kind:"media",title:item.caption||`Bild kopplad till ${item.ownerName}`,summary:`Publicerad i arkivet för ${item.ownerName}.`,meta:[IMAGE_CATEGORY_LABELS[item.category]||"Bild",item.ownerName].join(" · "),image:item.src,href:item.ownerUrl,openType:item.ownerType,openId:item.ownerId,score:8}));
+  Object.entries(EMIGRANT_BRANCHES).forEach(([id,branch])=>{
+    const root=PEOPLE[branch.rootPersonId];if(!root)return;
+    const image=normalizedImages(root,true)[0]?.src||"";
+    rows.push({key:`emigrant:${id}`,kind:"emigrant",title:`${root.name}s emigrantgren`,summary:branch.summary||"Följ emigrantspåret och de dokumenterade efterkommande.",meta:[branch.originCountry,branch.destinationCountry,Object.keys(branch.people||{}).length?`${Object.keys(branch.people||{}).length} personer`:""].filter(Boolean).join(" → "),image,href:emigrantPath(id),openType:"emigrant",openId:id,score:20+(branch.story?.length||0)*2+Object.keys(branch.people||{}).length});
+  });
+  const unique=new Map();rows.forEach(row=>{if(!unique.has(row.key))unique.set(row.key,row);});
+  return [...unique.values()];
+}
+function discoverySelection(filter="all",round=0,limit=9,seed=""){
+  const candidates=discoveryCandidates(),stamp=seed||new Date().toISOString().slice(0,10),sortRows=rows=>rows.slice().sort((a,b)=>b.score-a.score||a.title.localeCompare(b.title,'sv')).slice(0,Math.max(24,limit*6)).sort((a,b)=>{
+    const rankA=discoveryHash(`${stamp}:${round}:${a.key}`),rankB=discoveryHash(`${stamp}:${round}:${b.key}`);
+    return rankA-rankB||b.score-a.score||a.title.localeCompare(b.title,'sv');
+  });
+  if(filter!=="all")return sortRows(candidates.filter(row=>row.kind===filter)).slice(0,limit);
+  const buckets=Object.fromEntries(Object.keys(DISCOVERY_KIND_LABELS).map(kind=>[kind,sortRows(candidates.filter(row=>row.kind===kind))]));
+  const order=["person","place","person","media","emigrant","place","person","media","person"],selected=[];
+  order.forEach(kind=>{const next=buckets[kind]?.shift();if(next&&selected.length<limit)selected.push(next);});
+  sortRows(candidates.filter(row=>!selected.some(item=>item.key===row.key))).some(row=>{selected.push(row);return selected.length>=limit;});
+  return selected.slice(0,limit);
+}
+function discoveryOpenAttributes(item){
+  if(item.openType==="person")return ` data-open-person="${escapeHtml(item.openId)}"`;
+  if(item.openType==="place")return ` data-open-place="${escapeHtml(item.openId)}"`;
+  if(item.openType==="emigrant")return ` data-open-emigrant="${escapeHtml(item.openId)}"`;
+  return "";
+}
+function discoveryMediaHTML(item,feature=false){
+  const fallback=`<div class="discover-media-fallback"${item.image?' hidden':''}>${escapeHtml(discoveryInitials(item.title))}</div>`;
+  return `${item.image?`<img src="${escapeHtml(item.image)}" alt="" loading="${feature?'eager':'lazy'}" onerror="this.hidden=true;this.nextElementSibling.hidden=false">`:""}${fallback}`;
+}
+function renderDiscoveries(){
+  const feature=document.getElementById('discoverFeature'),grid=document.getElementById('discoverGrid'),stats=document.getElementById('discoverStats');
+  if(!feature||!grid)return;
+  const candidates=discoveryCandidates(),rows=discoverySelection(discoveryFilter,discoveryRound),main=rows[0];
+  document.querySelectorAll('[data-discover-filter]').forEach(button=>{const active=button.dataset.discoverFilter===discoveryFilter;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));});
+  if(stats){const people=candidates.filter(row=>row.kind==='person').length,places=candidates.filter(row=>row.kind==='place').length,media=candidates.filter(row=>row.kind==='media').length,sources=sourceArchiveRows().length;stats.innerHTML=[[people,'personer'],[places,'platser'],[media,'bilder'],[sources,'källor']].map(([value,label])=>`<span class="discover-stat"><strong>${value}</strong>${label}</span>`).join("");}
+  if(!main){feature.innerHTML='<p class="discover-empty">Det finns ännu inget publicerat material i den valda kategorin.</p>';grid.innerHTML="";return;}
+  feature.innerHTML=`<article class="discover-feature"><div class="discover-feature-media">${discoveryMediaHTML(main,true)}</div><div class="discover-feature-copy"><span class="discover-kind">Dagens upptäckt · ${escapeHtml(DISCOVERY_KIND_LABELS[main.kind])}</span><h2 class="discover-feature-title">${escapeHtml(main.title)}</h2><p class="discover-meta">${escapeHtml(main.meta)}</p><p class="discover-summary">${escapeHtml(main.summary)}</p><a class="btn" href="${escapeHtml(main.href)}"${discoveryOpenAttributes(main)}>Öppna i arkivet</a></div></article>`;
+  grid.innerHTML=rows.slice(1).map(item=>`<a class="discover-card" href="${escapeHtml(item.href)}"${discoveryOpenAttributes(item)}><div class="discover-card-media">${discoveryMediaHTML(item)}</div><div class="discover-card-body"><span class="discover-kind">${escapeHtml(DISCOVERY_KIND_LABELS[item.kind])}</span><h2 class="discover-card-title">${escapeHtml(item.title)}</h2><p class="discover-summary">${escapeHtml(item.summary)}</p><p class="discover-meta">${escapeHtml(item.meta)}</p></div></a>`).join("");
+  refreshPageIcons();
+}
+function initDiscovery(){
+  const page=document.getElementById('upptack');if(!page)return;
+  if(!page.dataset.bound){
+    document.querySelectorAll('[data-discover-filter]').forEach(button=>button.addEventListener('click',()=>{discoveryFilter=button.dataset.discoverFilter;discoveryRound=0;renderDiscoveries();}));
+    document.getElementById('discoverRefresh')?.addEventListener('click',()=>{discoveryRound+=1;renderDiscoveries();document.getElementById('discoverFeature')?.scrollIntoView({behavior:'smooth',block:'center'});});
+    page.dataset.bound='true';
+  }
+  renderDiscoveries();
+}
 function setPageMode(mode){
-  document.body.classList.remove("page-home","page-personarkiv","page-gardarkiv","page-emigrantarkiv","page-galleriarkiv","page-contact","page-detail");
+  if(mode !== "kartresa") stopJourneyPlayback();
+  if(mode !== "berattelser") stopStoryPlayback();
+  document.body.classList.remove("page-home","page-upptack","page-personarkiv","page-slaktskap","page-kartresa","page-berattelser","page-gardarkiv","page-emigrantarkiv","page-galleriarkiv","page-kallarkiv","page-contact","page-detail");
   document.body.classList.add(`page-${mode}`);
   if(mode !== "detail") resetMetaForPage(mode);
   if(mode === "home") refreshPlaceMapLayout();
@@ -1624,22 +2267,27 @@ function setPageMode(mode){
 function currentRoute(){
   const rawHash = decodeURIComponent(location.hash.slice(1));
   if(location.protocol === "file:" && rawHash.startsWith("/")){
-    const clean = rawHash.replace(/^\/+|\/+$/g,"");
+    const clean = rawHash.split("?")[0].replace(/^\/+|\/+$/g,"");
     return clean ? "/" + clean + "/" : "/";
   }
   if(rawHash === "hem") return "/";
+  if(rawHash === "upptack") return "/upptack/";
   if(rawHash === "personarkiv") return "/personarkiv/";
+  if(rawHash === "slaktskap") return "/slaktskap/";
+  if(rawHash === "kartresa") return "/kartresa/";
+  if(rawHash === "berattelser") return "/berattelser/";
   if(rawHash === "gardarkiv") return "/gardar/";
   if(rawHash === "emigrantarkiv") return "/emigranter/";
   if(rawHash === "galleriarkiv") return "/galleri/";
+  if(rawHash === "kallarkiv") return "/kallor/";
   if(rawHash === "kontakt") return "/kontakt/";
   if(rawHash.startsWith("person/")) return `/personer/${rawHash.slice(7)}/`;
   if(rawHash.startsWith("plats/")) return `/gardar/${rawHash.slice(6)}/`;
   return location.pathname || "/";
 }
-const initializedFeatures = {home:false,branchFilters:false,archiveFilters:false,personarkiv:false,gardarkiv:false,emigrantarkiv:false,galleriarkiv:false,placeMapScheduled:false,placeMapStarted:false};
+const initializedFeatures = {home:false,upptack:false,branchFilters:false,archiveFilters:false,personarkiv:false,slaktskap:false,kartresa:false,berattelser:false,gardarkiv:false,emigrantarkiv:false,galleriarkiv:false,kallarkiv:false,placeMapScheduled:false,placeMapStarted:false};
 function activePageMode(){
-  return ["home","personarkiv","gardarkiv","emigrantarkiv","galleriarkiv","contact","detail"].find(mode=>document.body.classList.contains(`page-${mode}`)) || "home";
+  return ["home","upptack","personarkiv","slaktskap","kartresa","berattelser","gardarkiv","emigrantarkiv","galleriarkiv","kallarkiv","contact","detail"].find(mode=>document.body.classList.contains(`page-${mode}`)) || "home";
 }
 function scheduleHomePlaceMap(){
   if(initializedFeatures.placeMapScheduled) return;
@@ -1666,7 +2314,7 @@ function ensurePageFeatures(mode){
     initBranchFilters();
     initializedFeatures.branchFilters=true;
   }
-  if(["personarkiv","gardarkiv","emigrantarkiv","galleriarkiv"].includes(mode) && !initializedFeatures.archiveFilters){
+  if(["personarkiv","gardarkiv","emigrantarkiv","galleriarkiv","kallarkiv"].includes(mode) && !initializedFeatures.archiveFilters){
     initArchiveFilters();
     initializedFeatures.archiveFilters=true;
   }
@@ -1685,9 +2333,25 @@ function ensurePageFeatures(mode){
       refreshPlaceMapLayout();
     }
   }
+  if(mode === "upptack"){
+    initDiscovery();
+    initializedFeatures.upptack=true;
+  }
   if(mode === "personarkiv"){
     renderPersonArchive();
     initializedFeatures.personarkiv=true;
+  }
+  if(mode === "slaktskap"){
+    initRelationshipFinder();
+    initializedFeatures.slaktskap=true;
+  }
+  if(mode === "kartresa"){
+    initHistoricalJourney();
+    initializedFeatures.kartresa=true;
+  }
+  if(mode === "berattelser"){
+    initStoryMode();
+    initializedFeatures.berattelser=true;
   }
   if(mode === "gardarkiv"){
     renderPlaceArchive();
@@ -1701,6 +2365,10 @@ function ensurePageFeatures(mode){
     renderGalleryArchive();
     initializedFeatures.galleriarkiv=true;
   }
+  if(mode === "kallarkiv"){
+    renderSourceArchive();
+    initializedFeatures.kallarkiv=true;
+  }
 }
 function renderCurrentRoute(){
   updateActiveNav();
@@ -1713,10 +2381,34 @@ function renderCurrentRoute(){
     ensurePageFeatures("home");
     return;
   }
+  if(parts[0] === "upptack" && parts.length === 1){
+    setPageMode("upptack");
+    ensurePageFeatures("upptack");
+    document.getElementById('upptack')?.scrollIntoView({behavior:'auto',block:'start'});
+    return;
+  }
   if(parts[0] === "personarkiv"){
     setPageMode("personarkiv");
     ensurePageFeatures("personarkiv");
     document.getElementById('personarkiv')?.scrollIntoView({behavior:'auto',block:'start'});
+    return;
+  }
+  if(parts[0] === "slaktskap" && parts.length === 1){
+    setPageMode("slaktskap");
+    ensurePageFeatures("slaktskap");
+    document.getElementById('slaktskap')?.scrollIntoView({behavior:'auto',block:'start'});
+    return;
+  }
+  if(parts[0] === "kartresa" && parts.length === 1){
+    setPageMode("kartresa");
+    ensurePageFeatures("kartresa");
+    document.getElementById('kartresa')?.scrollIntoView({behavior:'auto',block:'start'});
+    return;
+  }
+  if(parts[0] === "berattelser" && parts.length === 1){
+    setPageMode("berattelser");
+    ensurePageFeatures("berattelser");
+    document.getElementById('berattelser')?.scrollIntoView({behavior:'auto',block:'start'});
     return;
   }
   if(parts[0] === "gardar" && parts.length === 1){
@@ -1735,6 +2427,12 @@ function renderCurrentRoute(){
     setPageMode("galleriarkiv");
     ensurePageFeatures("galleriarkiv");
     document.getElementById('galleriarkiv')?.scrollIntoView({behavior:'auto',block:'start'});
+    return;
+  }
+  if(parts[0] === "kallor" && parts.length === 1){
+    setPageMode("kallarkiv");
+    ensurePageFeatures("kallarkiv");
+    document.getElementById('kallarkiv')?.scrollIntoView({behavior:'auto',block:'start'});
     return;
   }
   if(parts[0] === "kontakt" && parts.length === 1){
@@ -1777,6 +2475,8 @@ document.addEventListener('click', e=>{
     navigatePath(emigrantPersonPath(emigrantPersonBtn.dataset.emigrantBranch,emigrantPersonBtn.dataset.openEmigrantPerson));
     return;
   }
+  const storyBtn=e.target.closest('[data-open-story]');
+  if(storyBtn){e.preventDefault();navigatePath(storyPath(storyBtn.dataset.openStory));return;}
   const closeBtn = e.target.closest('[data-close-detail]');
   if(closeBtn){ clearDetailRoute(); return; }
   const shareBtn = e.target.closest('[data-share-page]');
@@ -2127,7 +2827,8 @@ function renderGalleryArchive(){
   const rows = galleryArchiveRows().filter(item=>{
     if(category && item.category !== category) return false;
     if(ownerType && item.ownerType !== ownerType) return false;
-    return !query || normalizeSearchText([item.caption,item.ownerName,IMAGE_CATEGORY_LABELS[item.category]].filter(Boolean).join(" ")).includes(query);
+    const taggedNames=imagePersonIds(item).map(id=>PEOPLE[id]?.name).filter(Boolean);
+    return !query || normalizeSearchText([item.caption,item.ownerName,...taggedNames,IMAGE_CATEGORY_LABELS[item.category]].filter(Boolean).join(" ")).includes(query);
   });
   if(count) count.textContent = `${rows.length} ${rows.length === 1 ? "post" : "poster"} i aktivt filter`;
   el.innerHTML = rows.map((item,index)=>`<article class="gallery-archive-card category-${escapeHtml(item.category || "place")}">
@@ -2136,9 +2837,83 @@ function renderGalleryArchive(){
     </button>
     <div class="gallery-archive-body">
       <p class="gallery-archive-caption">${escapeHtml(item.caption || "Bild ur familjearkivet")}</p>
-      <div class="gallery-archive-meta"><span class="gallery-category">${escapeHtml(IMAGE_CATEGORY_LABELS[item.category] || "Bild")}</span><a class="gallery-owner-link" href="${escapeHtml(item.ownerUrl)}" ${item.ownerType === "person" ? `data-open-person="${escapeHtml(item.ownerId)}"` : `data-open-place="${escapeHtml(item.ownerId)}"`}>${escapeHtml(item.ownerName)}</a></div>
+      <div class="gallery-archive-meta"><span class="gallery-category">${escapeHtml(IMAGE_CATEGORY_LABELS[item.category] || "Bild")}</span><div class="gallery-owner-links">${[...(item.ownerType === "person" ? [item.ownerId] : []),...imagePersonIds(item)].filter((id,pos,ids)=>PEOPLE[id]&&ids.indexOf(id)===pos).map(id=>`<a class="gallery-owner-link" href="${escapeHtml(routePersonUrl(id))}" data-open-person="${escapeHtml(id)}">${escapeHtml(PEOPLE[id].name)}</a>`).join("")}${item.ownerType === "place"?`<a class="gallery-owner-link place" href="${escapeHtml(item.ownerUrl)}" data-open-place="${escapeHtml(item.ownerId)}">${escapeHtml(item.ownerName)}</a>`:""}</div></div>
     </div>
   </article>`).join("") || '<p class="detail-empty">Inget bildmaterial matchar valt filter.</p>';
+}
+const SOURCE_TYPE_LABELS = {
+  church:"Kyrkobok",
+  legal:"Bouppteckning och juridik",
+  census:"Folkräkning och register",
+  press:"Tidning och dödsruna",
+  family:"Familjematerial",
+  archive:"Arkivhandling",
+  published:"Tryckt och sekundär källa",
+  digital:"Digital källa",
+  other:"Övrigt"
+};
+function sourceMaterialType(citation, context=""){
+  const text = normalizeSearchText(`${citation} ${context}`);
+  if(/familj|slaktblad|handskriv|levnadsberattelse|gardanteckning|familjehistoria/.test(text)) return "family";
+  if(/kyrkobok|kyrkoarkiv|fodelsebok|dopbok|dodbok|begravningsbok|husforhor|forsamlingsbok|vigselnotis|fodelsenotis|dodsnotis|bethel.*(?:church|forsamling|medlemsregister)|\b(?:ai|aii|bi|ci|di|ei)\s*\d+\b/.test(text)) return "church";
+  if(/bouppteck|arvskifte|haradsratt|domstol|skuldebrev|lagfart|arrendekontrakt|juridisk|federal register/.test(text)) return "legal";
+  if(/census|folk(?:rakning|bokforing)|befolkningsregister/.test(text)) return "census";
+  if(/obituar|dodsrun|tidning|newspaper|tribune|funeral|legacy|nekrolog/.test(text)) return "press";
+  if(/riksarkiv|arkivdigital|originalhandling|originalbrev|originalutdrag|originalsid|mantalslangd|arkivfil|bild \d+|sida \d+|\.heic|masterfil|master \d|slaktforskningslogg/.test(text)) return "archive";
+  if(/bok |antavla|matrikel|tryckt|sekundar|historik|foreningsmaterial|professionell biografi/.test(text)) return "published";
+  if(/https?:|familysearch|ancestry|myheritage|google patents|offentlig profil|webb|digital/.test(text)) return "digital";
+  return "other";
+}
+function sourceCitationHTML(value){
+  const text=String(value||""),pattern=/https?:\/\/[^\s<]+/g;
+  let html="",cursor=0,match;
+  while((match=pattern.exec(text))){
+    const full=match[0],url=full.replace(/[.,;:!?)}\]]+$/g,""),suffix=full.slice(url.length);
+    html+=escapeHtml(text.slice(cursor,match.index));
+    html+=`<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(url)}</a>${escapeHtml(suffix)}`;
+    cursor=match.index+full.length;
+  }
+  return html+escapeHtml(text.slice(cursor));
+}
+function sourceArchiveRows(){
+  const rows=new Map();
+  const add=(citation,owner,context="")=>{
+    const text=String(citation||"").trim();
+    if(!text)return;
+    const key=normalizeSearchText(text);
+    if(!key)return;
+    if(!rows.has(key))rows.set(key,{citation:text,type:sourceMaterialType(text,context),owners:[],contexts:[]});
+    const row=rows.get(key),ownerKey=`${owner.kind}:${owner.url}`;
+    if(!row.owners.some(item=>`${item.kind}:${item.url}`===ownerKey))row.owners.push(owner);
+    if(context&&!row.contexts.includes(context))row.contexts.push(context);
+  };
+  Object.entries(PEOPLE).forEach(([id,person])=>recordSources(person).forEach(citation=>add(citation,{kind:"person",name:person.name,url:routePersonUrl(id)})));
+  PLACES.forEach(place=>recordSources(place).forEach(citation=>add(citation,{kind:"place",name:place.name,url:routePlaceUrl(place.id)})));
+  Object.entries(EMIGRANT_BRANCHES).forEach(([branchId,branch])=>{
+    const root=PEOPLE[branch.rootPersonId],branchName=`${root?.name||branch.branchLabel||"Emigrant"}s emigrantgren`;
+    textItems(branch.sources).forEach(citation=>add(citation,{kind:"emigrant",name:branchName,url:emigrantPath(branchId)}));
+    (branch.sourceGroups||[]).forEach(group=>textItems(group.items).forEach(citation=>add(citation,{kind:"emigrant",name:branchName,url:emigrantPath(branchId)},group.title||"")));
+    Object.entries(branch.people||{}).forEach(([personId,person])=>textItems(person.sources).forEach(citation=>add(citation,{kind:"person",subtype:"emigrant",name:person.name,url:emigrantPersonPath(branchId,personId)})));
+  });
+  return [...rows.values()].map(row=>({...row,owners:row.owners.sort((a,b)=>a.name.localeCompare(b.name,'sv'))})).sort((a,b)=>SOURCE_TYPE_LABELS[a.type].localeCompare(SOURCE_TYPE_LABELS[b.type],'sv')||a.citation.localeCompare(b.citation,'sv'));
+}
+function renderSourceArchive(){
+  const el=document.getElementById('sourceArchive'),count=document.getElementById('sourceArchiveCount');
+  if(!el)return;
+  const query=archiveValue('sourceArchiveSearch'),type=archiveValue('sourceArchiveType'),ownerType=archiveValue('sourceArchiveOwner');
+  const rows=sourceArchiveRows().filter(row=>{
+    if(type&&row.type!==type)return false;
+    if(ownerType&&!row.owners.some(owner=>owner.kind===ownerType))return false;
+    const searchable=[row.citation,SOURCE_TYPE_LABELS[row.type],...row.contexts,...row.owners.map(owner=>owner.name)].join(" ");
+    return !query||matchesSearchText(searchable,query);
+  });
+  if(count)count.textContent=`${rows.length} ${rows.length===1?"unik källhänvisning":"unika källhänvisningar"} i aktivt filter`;
+  el.innerHTML=rows.map(row=>`<article class="source-card">
+    <div class="source-card-head"><span class="source-type ${escapeHtml(row.type)}">${escapeHtml(SOURCE_TYPE_LABELS[row.type])}</span><span class="source-owner-count">${row.owners.length} ${row.owners.length===1?"koppling":"kopplingar"}</span></div>
+    <p class="source-citation">${sourceCitationHTML(row.citation)}</p>
+    ${row.contexts.length?`<p class="source-context">Källgrupp: ${escapeHtml(row.contexts.join(" · "))}</p>`:""}
+    <div class="source-owner-list" aria-label="Källan används för">${row.owners.map(owner=>`<a class="source-owner-link ${escapeHtml(owner.kind)}${owner.subtype?` ${escapeHtml(owner.subtype)}`:""}" href="${escapeHtml(owner.url)}">${escapeHtml(owner.name)}</a>`).join("")}</div>
+  </article>`).join("")||'<p class="detail-empty">Inga källhänvisningar matchar valt filter.</p>';
 }
 function emigrantSearchText(branch){
   const person = PEOPLE[branch.rootPersonId] || {};
@@ -2181,6 +2956,7 @@ function renderArchives(){
   renderPlaceArchive();
   renderEmigrantArchive();
   renderGalleryArchive();
+  renderSourceArchive();
   refreshStructuredArchive();
 }
 function buildStructuredArchive(){
@@ -2227,13 +3003,15 @@ function initArchiveFilters(){
     personArchiveSearch: renderPersonArchive,
     placeArchiveSearch: renderPlaceArchive,
     emigrantArchiveSearch: renderEmigrantArchive,
-    galleryArchiveSearch: renderGalleryArchive
+    galleryArchiveSearch: renderGalleryArchive,
+    sourceArchiveSearch: renderSourceArchive
   };
   Object.entries(liveSearches).forEach(([id,render])=>bindLiveSearch(document.getElementById(id),render));
   ['personArchiveCentury','personArchivePlace','personArchiveStatus'].forEach(id=>document.getElementById(id)?.addEventListener('change',renderPersonArchive));
   ['placeArchiveType','placeArchiveMap'].forEach(id=>document.getElementById(id)?.addEventListener('change',renderPlaceArchive));
   ['emigrantArchiveDestination','emigrantArchiveStatus'].forEach(id=>document.getElementById(id)?.addEventListener('change',renderEmigrantArchive));
   ['galleryArchiveCategory','galleryArchiveOwner'].forEach(id=>document.getElementById(id)?.addEventListener('change',renderGalleryArchive));
+  ['sourceArchiveType','sourceArchiveOwner'].forEach(id=>document.getElementById(id)?.addEventListener('change',renderSourceArchive));
 }
 function placeIdFromCurrentRoute(){
   const parts = currentRoute().replace(/^\/+|\/+$/g,"").split("/").filter(Boolean);
@@ -2247,7 +3025,7 @@ function initSiteNavigation(){
     const nav = e.target.closest('[data-nav]');
     if(!nav) return;
     e.preventDefault();
-    const target = nav.dataset.nav === "personarkiv" ? "/personarkiv/" : nav.dataset.nav === "gardarkiv" ? "/gardar/" : nav.dataset.nav === "galleriarkiv" ? "/galleri/" : nav.dataset.nav === "emigrantarkiv" ? "/emigranter/" : nav.dataset.nav === "contact" ? "/kontakt/" : "/";
+    const target = nav.dataset.nav === "upptack" ? "/upptack/" : nav.dataset.nav === "personarkiv" ? "/personarkiv/" : nav.dataset.nav === "slaktskap" ? "/slaktskap/" : nav.dataset.nav === "kartresa" ? "/kartresa/" : nav.dataset.nav === "berattelser" ? "/berattelser/" : nav.dataset.nav === "gardarkiv" ? "/gardar/" : nav.dataset.nav === "galleriarkiv" ? "/galleri/" : nav.dataset.nav === "kallarkiv" ? "/kallor/" : nav.dataset.nav === "emigrantarkiv" ? "/emigranter/" : nav.dataset.nav === "contact" ? "/kontakt/" : "/";
     closePanel();
     navigatePath(target);
   });
@@ -2283,7 +3061,7 @@ function updateActiveNav(){
   const route = currentRoute();
   document.querySelectorAll('[data-nav]').forEach(link=>{
     const key = link.dataset.nav;
-    const active = (key === "home" && route === "/") || (key === "personarkiv" && route.startsWith("/personarkiv")) || (key === "gardarkiv" && route.startsWith("/gardar")) || (key === "galleriarkiv" && route.startsWith("/galleri")) || (key === "emigrantarkiv" && route.startsWith("/emigranter")) || (key === "contact" && route.startsWith("/kontakt"));
+    const active = (key === "home" && route === "/") || (key === "upptack" && route.startsWith("/upptack")) || (key === "personarkiv" && route.startsWith("/personarkiv")) || (key === "slaktskap" && route.startsWith("/slaktskap")) || (key === "kartresa" && route.startsWith("/kartresa")) || (key === "berattelser" && route.startsWith("/berattelser")) || (key === "gardarkiv" && route.startsWith("/gardar")) || (key === "galleriarkiv" && route.startsWith("/galleri")) || (key === "kallarkiv" && route.startsWith("/kallor")) || (key === "emigrantarkiv" && route.startsWith("/emigranter")) || (key === "contact" && route.startsWith("/kontakt"));
     link.classList.toggle('active', active);
   });
 }
@@ -2932,7 +3710,7 @@ function applySharedSnapshot(snapshot){
     refreshSelectedPlace();
     if(initializedFeatures.home && mode !== 'home') renderTree({preserveView:true});
   }
-  if(["personarkiv","gardarkiv","emigrantarkiv","galleriarkiv"].includes(mode)) refreshArchiveFilterOptions();
+  if(["personarkiv","gardarkiv","emigrantarkiv","galleriarkiv","kallarkiv"].includes(mode)) refreshArchiveFilterOptions();
   if(mode === "home"){
     refreshEditorSelects();
     renderTree({preserveView:true});
@@ -2940,6 +3718,8 @@ function applySharedSnapshot(snapshot){
     refreshSelectedPlace();
     const search = document.getElementById('personSearch');
     if(search) runSearch(search.value);
+  }else if(mode === "upptack"){
+    renderDiscoveries();
   }else if(mode === "personarkiv"){
     renderPersonArchive();
   }else if(mode === "gardarkiv"){
@@ -2951,6 +3731,19 @@ function applySharedSnapshot(snapshot){
     renderEmigrantArchive();
   }else if(mode === "galleriarkiv"){
     renderGalleryArchive();
+  }else if(mode === "kallarkiv"){
+    renderSourceArchive();
+  }else if(mode === "slaktskap"){
+    refreshRelationshipSelects();
+    renderRelationshipResult();
+  }else if(mode === "kartresa"){
+    refreshJourneyPersonSelect();
+    const selected=document.getElementById('journeyPerson')?.value;
+    renderHistoricalJourney(selected && PEOPLE[selected] ? selected : bestJourneyPersonId());
+  }else if(mode === "berattelser"){
+    refreshStoryPersonSelect();
+    const selected=document.getElementById('storyPerson')?.value;
+    renderPersonStory(selected&&PEOPLE[selected]?selected:bestStoryPersonId(),storyCurrentIndex);
   }else if(mode === "detail"){
     renderCurrentRoute();
   }
@@ -2992,7 +3785,7 @@ function enhancePersonPicker(select){
   select.tabIndex = -1;
   const picker = document.createElement('div');
   picker.className = 'person-picker';
-  const label = select.closest('label')?.querySelector('.editor-label,.panel-edit-label')?.textContent?.trim() || 'person';
+  const label = select.closest('label')?.querySelector('.editor-label,.panel-edit-label,.relationship-picker-label,.journey-picker-label')?.textContent?.trim() || 'person';
   picker.innerHTML = `<input class="person-picker-input" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" placeholder="Sök ${escapeHtml(label.toLocaleLowerCase('sv'))}..."><button class="person-picker-clear" type="button" aria-label="Rensa val" title="Rensa val">×</button><div class="person-picker-results" role="listbox" hidden></div>`;
   select.insertAdjacentElement('afterend',picker);
   const input = picker.querySelector('.person-picker-input');

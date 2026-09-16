@@ -153,10 +153,21 @@ test('gallery image metadata keeps captions and categories intact',()=>{
   const ctx=vm.createContext({});
   vm.runInContext("const imageCategories={person:'Personporträtt',document:'Dokument',object:'Föremål',place:'Gård eller plats'};",ctx);
   ctx.rows=value=>String(value||'').split(/\n+/).map(row=>row.trim()).filter(Boolean);
-  loadFunctions(ctx,admin,['imageCategory','inferImageCategory','imageText','images'],'  ');
+  loadFunctions(ctx,admin,['uniqueIds','imageCategory','inferImageCategory','imagePersonIds','imageText','images'],'  ');
   const original=[{src:'https://example.test/kyrkbok.jpg',caption:'Kyrkbok | sida 14',category:'document'}];
   const serialized=ctx.imageText(original);
   assert.equal(serialized,'https://example.test/kyrkbok.jpg | Kyrkbok | sida 14 | document');
+  assert.deepEqual(copy(ctx.images(serialized)),original);
+});
+
+test('gallery image metadata round-trips tagged people',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext("const imageCategories={person:'Personporträtt',document:'Dokument',object:'Föremål',place:'Gård eller plats'};",ctx);
+  ctx.rows=value=>String(value||'').split(/\n+/).map(row=>row.trim()).filter(Boolean);
+  loadFunctions(ctx,admin,['uniqueIds','imageCategory','inferImageCategory','imagePersonIds','imageText','images'],'  ');
+  const original=[{src:'/family.jpg',caption:'Familjen på gården',category:'person',personIds:['anna','karl']}];
+  const serialized=ctx.imageText(original);
+  assert.equal(serialized,'/family.jpg | Familjen på gården | person | tags:anna,karl');
   assert.deepEqual(copy(ctx.images(serialized)),original);
 });
 
@@ -169,7 +180,7 @@ test('gallery archive rows point back to their person and place',()=>{
   });
   ctx.visiblePlaces=()=>ctx.PLACES;
   vm.runInContext("const IMAGE_CATEGORY_LABELS={person:'Personporträtt',document:'Dokument',object:'Föremål',place:'Gård eller plats'};",ctx);
-  loadFunctions(ctx,app,['normalizeImageCategory','inferImageCategory','parseImageValue','normalizedImages','galleryArchiveRows']);
+  loadFunctions(ctx,app,['normalizeImageCategory','inferImageCategory','imagePersonIds','parseImageValue','normalizedImages','galleryArchiveRows']);
   const rows=copy(ctx.galleryArchiveRows());
   assert.equal(rows.length,3);
   assert.ok(rows.some(row=>row.ownerName==='Anna Andersson'&&row.category==='person'&&row.ownerUrl==='/personer/person_1/'));
@@ -180,9 +191,96 @@ test('gallery archive rows point back to their person and place',()=>{
 test('legacy document captions are classified without rewriting their source data',()=>{
   const ctx=vm.createContext({});
   vm.runInContext("const IMAGE_CATEGORY_LABELS={person:'Personporträtt',document:'Dokument',object:'Föremål',place:'Gård eller plats'};",ctx);
-  loadFunctions(ctx,app,['normalizeImageCategory','inferImageCategory','parseImageValue']);
+  loadFunctions(ctx,app,['normalizeImageCategory','inferImageCategory','imagePersonIds','parseImageValue']);
   assert.equal(ctx.parseImageValue({src:'/school.jpg',caption:'Anna Brittas skolbetyg'},'person').category,'document');
   assert.equal(ctx.parseImageValue({src:'/portrait.jpg',caption:'Porträtt av Anna'},'person').category,'person');
+});
+
+test('a tagged image appears on every tagged central person page',()=>{
+  const ctx=vm.createContext({
+    PEOPLE:{
+      anna:{name:'Anna',images:[]},
+      karl:{name:'Karl',images:[{src:'/family.jpg',caption:'Anna och Karl',category:'person',personIds:['anna']}]}
+    },
+    PLACES:[{id:'farm',name:'Gården',images:[{src:'/yard.jpg',caption:'Anna på gården',category:'place',personIds:['anna']}]}],
+    PERSON_PLACEHOLDER:'/assets/person-placeholder.svg'
+  });
+  ctx.visiblePlaces=()=>ctx.PLACES;
+  vm.runInContext("const IMAGE_CATEGORY_LABELS={person:'Personporträtt',document:'Dokument',object:'Föremål',place:'Gård eller plats'};",ctx);
+  loadFunctions(ctx,app,['normalizeImageCategory','inferImageCategory','imagePersonIds','parseImageValue','normalizedImages','personGalleryImages']);
+  assert.deepEqual(copy(ctx.personGalleryImages('anna')).map(image=>image.src),['/family.jpg','/yard.jpg']);
+});
+
+test('relationship finder returns the shortest documented family chain',()=>{
+  const ctx=vm.createContext({PEOPLE:{},PARTNER:{}});
+  loadFunctions(ctx,app,['buildRelationshipGraph','findRelationshipPath','relationshipDescription']);
+  const people={
+    axel:{name:'Axel',parents:['gerd','goran']},
+    gerd:{name:'Gerd',children:['axel'],parents:['karin']},
+    goran:{name:'Göran',children:['axel']},
+    karin:{name:'Karin',children:['gerd']},
+    sibling:{name:'Ebba',parents:['gerd','goran']}
+  };
+  const path=copy(ctx.findRelationshipPath('axel','karin',people,{}));
+  assert.deepEqual(path,[{id:'axel',relation:null},{id:'gerd',relation:'parent'},{id:'karin',relation:'parent'}]);
+  assert.equal(ctx.relationshipDescription(path,people),'Karin är mor- eller farförälder till Axel.');
+  const siblingPath=copy(ctx.findRelationshipPath('axel','sibling',people,{}));
+  assert.deepEqual(siblingPath.map(step=>step.relation),[null,'parent','child']);
+  assert.equal(ctx.relationshipDescription(siblingPath,people),'Axel och Ebba är syskon.');
+});
+
+test('relationship finder includes spouses but does not invent missing links',()=>{
+  const ctx=vm.createContext({PEOPLE:{},PARTNER:{}});
+  loadFunctions(ctx,app,['buildRelationshipGraph','findRelationshipPath','relationshipDescription']);
+  const people={anna:{name:'Anna'},anders:{name:'Anders'},unlinked:{name:'Okänd'}};
+  const partners={anna:'anders'};
+  const spousePath=copy(ctx.findRelationshipPath('anna','anders',people,partners));
+  assert.deepEqual(spousePath,[{id:'anna',relation:null},{id:'anders',relation:'partner'}]);
+  assert.equal(ctx.relationshipDescription(spousePath,people),'Anna och Anders är registrerade som makar eller partner.');
+  assert.deepEqual(copy(ctx.findRelationshipPath('anna','unlinked',people,partners)),[]);
+});
+
+test('historical journey matches complete place names without confusing Ås with föds',()=>{
+  const ctx=vm.createContext({PEOPLE:{},PLACES:[],STATUS_LABEL:{confirmed:'Bekräftat'}});
+  loadFunctions(ctx,app,['nameKey','uniqueNames','placeAliases','buildTimeline','normalizeSearchText','hasCoords','journeyPlaceMentionIndex','journeyPlacesForText','journeyEventConfidence','buildPersonJourney','journeyRouteStops']);
+  const places=[
+    {id:'as',name:'Ås',lat:57.2,lng:12.2},
+    {id:'aryd',name:'Åryd',lat:56.2,lng:15},
+    {id:'brakne',name:'Bräkne-Hoby',aliases:['Efvaryd'],lat:56.22,lng:15.12},
+    {id:'landskrona',name:'Landskrona stadsförsamling',aliases:['Landskrona'],lat:55.87,lng:12.83}
+  ];
+  assert.deepEqual(copy(ctx.journeyPlacesForText('Föds i Åryd.',places)).map(place=>place.id),['aryd']);
+  const people={alma:{name:'Alma',status:'confirmed',timeline:[
+    ['1900','Föds i Åryd.'],
+    ['1916','Flyttar från Bräkne-Hoby/Efvaryd till Landskrona/Sten Sture.']
+  ]}};
+  const journey=copy(ctx.buildPersonJourney('alma',people,places));
+  assert.deepEqual(journey[1].places.map(place=>place.id),['brakne','landskrona']);
+  assert.deepEqual(copy(ctx.journeyRouteStops(journey)).map(stop=>stop.place.id),['aryd','brakne','landskrona']);
+});
+
+test('historical journey keeps unmapped and uncertain events visible',()=>{
+  const ctx=vm.createContext({PEOPLE:{},PLACES:[],STATUS_LABEL:{confirmed:'Bekräftat'}});
+  loadFunctions(ctx,app,['nameKey','uniqueNames','placeAliases','buildTimeline','normalizeSearchText','hasCoords','journeyPlaceMentionIndex','journeyPlacesForText','journeyEventConfidence','buildPersonJourney']);
+  const journey=copy(ctx.buildPersonJourney('person',{person:{name:'Person',status:'confirmed',timeline:[['1923','Datumet är svårläst, möjligen i april.']]}},[]));
+  assert.equal(journey.length,1);
+  assert.deepEqual(journey[0].places,[]);
+  assert.equal(journey[0].confidence,'Osäker eller preliminär uppgift');
+});
+
+test('story mode builds chapters only from documented archive data',()=>{
+  const ctx=vm.createContext({PEOPLE:{},PLACES:[],PARTNER:{}});
+  loadFunctions(ctx,app,['nameKey','uniqueNames','placeAliases','buildTimeline','textItems','normalizeSearchText','journeyPlaceMentionIndex','journeyPlacesForText','buildPersonStory']);
+  const people={
+    anna:{name:'Anna Andersdotter',born:'1840',died:'1912',place:'Träslöv',story:['Anna växte upp i Träslöv.','Hon arbetade på gården.'],timeline:[['1865','Flyttar till Tvååker.']],parents:['mother'],children:['child']},
+    mother:{name:'Modern'},child:{name:'Barnet'},partner:{name:'Maken'}
+  };
+  const places=[{id:'traslov',name:'Träslöv'},{id:'tvaaker',name:'Tvååker'}];
+  const chapters=copy(ctx.buildPersonStory('anna',people,places,{anna:'partner'}));
+  assert.equal(chapters[0].title,'Anna Andersdotter');
+  assert.ok(chapters.some(chapter=>chapter.kind==='Livshistoria'&&chapter.body.includes('Hon arbetade på gården.')));
+  assert.ok(chapters.some(chapter=>chapter.kind==='Livslinje'&&chapter.date==='1865'&&chapter.placeIds.includes('tvaaker')));
+  assert.deepEqual(chapters.at(-1).relations.map(row=>row.id),['mother','partner','child']);
 });
 
 test('all new ancestor generations appear regardless of input order',()=>{
@@ -300,4 +398,66 @@ test('a response started before logout cannot repopulate the page',async()=>{
   assert.equal(await pending,null);
   assert.equal(storage.events.filter(event=>event.type==='family-data-ready').length,0);
   assert.equal(storage.state.lastSnapshot,null);
+});
+
+test('source archive deduplicates citations and keeps every linked owner',()=>{
+  const ctx=vm.createContext({
+    PEOPLE:{anna:{name:'Anna',sources:['Träslöv (N) CI:4, Bild 1410 / Sida 267.']}},
+    PLACES:[{id:'traslov',name:'Träslöv',sources:['Träslöv (N) CI:4, Bild 1410 / Sida 267.']}],
+    EMIGRANT_BRANCHES:{},
+    SOURCE_TYPE_LABELS:{church:'Kyrkobok',legal:'Juridik',census:'Census',press:'Press',family:'Familj',archive:'Arkiv',published:'Tryckt',digital:'Digital',other:'Övrigt'},
+    routePersonUrl:id=>`/personer/${id}/`,routePlaceUrl:id=>`/gardar/${id}/`,
+    emigrantPath:id=>`/emigranter/${id}/`,emigrantPersonPath:(branch,id)=>`/emigranter/${branch}/personer/${id}/`
+  });
+  loadFunctions(ctx,app,['normalizeSearchText','textItems','recordSources','sourceMaterialType','sourceArchiveRows']);
+  const rows=ctx.sourceArchiveRows();
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].type,'church');
+  assert.deepEqual(Array.from(rows[0].owners,owner=>owner.kind).sort(),['person','place']);
+});
+
+test('source archive material types remain navigation labels, not evidence grades',()=>{
+  const ctx=vm.createContext({normalizeSearchText:value=>String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()});
+  loadFunctions(ctx,app,['sourceMaterialType']);
+  assert.equal(ctx.sourceMaterialType('Himle häradsrätt FIIb:3, bouppteckning 1762.'),'legal');
+  assert.equal(ctx.sourceMaterialType('1920 U.S. Federal Census.'),'census');
+  assert.equal(ctx.sourceMaterialType('Mormors handskrivna levnadsberättelse.'),'family');
+  assert.equal(ctx.sourceMaterialType('Jane S. Copeland obituary, Legacy.'),'press');
+});
+
+test('generated source archive is a real static page and sitemap entry',()=>{
+  const page=fs.readFileSync(path.join(root,'kallor/index.html'),'utf8');
+  const sitemap=fs.readFileSync(path.join(root,'sitemap.xml'),'utf8');
+  assert.match(page,/<body class="page-kallarkiv">/);
+  assert.match(page,/class="source-card"/);
+  assert.match(sitemap,/https:\/\/axels-slakt\.vercel\.app\/kallor\//);
+});
+
+test('discover selection is deterministic, balanced and duplicate free',()=>{
+  const candidates=[
+    ...Array.from({length:8},(_,index)=>({key:`person:${index}`,kind:'person',title:`Person ${index}`,score:index})),
+    ...Array.from({length:4},(_,index)=>({key:`place:${index}`,kind:'place',title:`Place ${index}`,score:index})),
+    ...Array.from({length:3},(_,index)=>({key:`media:${index}`,kind:'media',title:`Media ${index}`,score:index})),
+    {key:'emigrant:1',kind:'emigrant',title:'Emigrant',score:10}
+  ];
+  const ctx=vm.createContext({
+    DISCOVERY_KIND_LABELS:{person:'Person',place:'Place',media:'Media',emigrant:'Emigrant'},
+    discoveryCandidates:()=>copy(candidates),Date
+  });
+  loadFunctions(ctx,app,['discoveryHash','discoverySelection']);
+  const first=copy(ctx.discoverySelection('all',2,9,'2026-09-16'));
+  const second=copy(ctx.discoverySelection('all',2,9,'2026-09-16'));
+  assert.deepEqual(first,second);
+  assert.equal(new Set(first.map(item=>item.key)).size,first.length);
+  assert.deepEqual([...new Set(first.map(item=>item.kind))].sort(),['emigrant','media','person','place']);
+  assert.ok(ctx.discoverySelection('place',0,9,'2026-09-16').every(item=>item.kind==='place'));
+});
+
+test('generated discover page contains archive links and is in the sitemap',()=>{
+  const page=fs.readFileSync(path.join(root,'upptack/index.html'),'utf8');
+  const sitemap=fs.readFileSync(path.join(root,'sitemap.xml'),'utf8');
+  assert.match(page,/<body class="page-upptack">/);
+  assert.match(page,/class="discover-feature"/);
+  assert.match(page,/class="discover-card"/);
+  assert.match(sitemap,/https:\/\/axels-slakt\.vercel\.app\/upptack\//);
 });

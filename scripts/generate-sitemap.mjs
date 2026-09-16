@@ -46,11 +46,50 @@ function placeSlug(place){
   return same.length <= 1 ? base : slugifyUrl(`${place.name}-${place.area || place.id}`);
 }
 function personUrl(id){ return `/personer/${personSlug(id)}/`; }
+function storyUrl(id){ return `/berattelser/?person=${encodeURIComponent(personSlug(id))}`; }
 function placeUrl(place){ return `/gardar/${placeSlug(place)}/`; }
 function emigrantUrl(id){ return `/emigranter/${EMIGRANT_BRANCHES[id]?.slug || personSlug(id)}/`; }
 function emigrantPersonUrl(branchId,personId){
   const person=EMIGRANT_BRANCHES[branchId]?.people?.[personId];
   return `${emigrantUrl(branchId)}personer/${person?.slug || slugifyUrl(person?.name || personId)}/`;
+}
+function sourceKey(value){return nameKey(value).replace(/[^a-z0-9]+/g," ").trim();}
+function textItems(value){
+  if(!value)return [];
+  if(typeof value==="string")return value.split(/\n+/).map(row=>row.trim()).filter(Boolean);
+  if(!Array.isArray(value))return [];
+  return value.map(item=>typeof item==="string"?item.trim():Array.isArray(item)?item.filter(Boolean).join(": "):item&&typeof item==="object"?item.text||item.title||item.label||item.caption||"":"").filter(Boolean);
+}
+function recordSources(record){
+  const explicit=textItems(record.sources);
+  if(explicit.length)return explicit;
+  return (record.facts||[]).filter(([key])=>/källa|kyrkbok|födelsenotis|dödnotis|bouppteckning|husförhör|mantals|grav|begrav/i.test(key)).map(([key,value])=>`${key}: ${value}`);
+}
+const SOURCE_TYPE_LABELS={church:"Kyrkobok",legal:"Bouppteckning och juridik",census:"Folkräkning och register",press:"Tidning och dödsruna",family:"Familjematerial",archive:"Arkivhandling",published:"Tryckt och sekundär källa",digital:"Digital källa",other:"Övrigt"};
+function sourceMaterialType(citation,context=""){
+  const text=sourceKey(`${citation} ${context}`);
+  if(/familj|slaktblad|handskriv|levnadsberattelse|gardanteckning|familjehistoria/.test(text))return "family";
+  if(/kyrkobok|kyrkoarkiv|fodelsebok|dopbok|dodbok|begravningsbok|husforhor|forsamlingsbok|vigselnotis|fodelsenotis|dodsnotis|bethel.*(?:church|forsamling|medlemsregister)|\b(?:ai|aii|bi|ci|di|ei)\s*\d+\b/.test(text))return "church";
+  if(/bouppteck|arvskifte|haradsratt|domstol|skuldebrev|lagfart|arrendekontrakt|juridisk|federal register/.test(text))return "legal";
+  if(/census|folk(?:rakning|bokforing)|befolkningsregister/.test(text))return "census";
+  if(/obituar|dodsrun|tidning|newspaper|tribune|funeral|legacy|nekrolog/.test(text))return "press";
+  if(/riksarkiv|arkivdigital|originalhandling|originalbrev|originalutdrag|originalsid|mantalslangd|arkivfil|bild \d+|sida \d+|\.heic|masterfil|master \d|slaktforskningslogg/.test(text))return "archive";
+  if(/bok |antavla|matrikel|tryckt|sekundar|historik|foreningsmaterial|professionell biografi/.test(text))return "published";
+  if(/https?:|familysearch|ancestry|myheritage|google patents|offentlig profil|webb|digital/.test(text))return "digital";
+  return "other";
+}
+function sourceCitationHTML(value){
+  const text=String(value||""),pattern=/https?:\/\/[^\s<]+/g;let html="",cursor=0,match;
+  while((match=pattern.exec(text))){const full=match[0],url=full.replace(/[.,;:!?)}\]]+$/g,""),suffix=full.slice(url.length);html+=escapeHtml(text.slice(cursor,match.index));html+=`<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(url)}</a>${escapeHtml(suffix)}`;cursor=match.index+full.length;}
+  return html+escapeHtml(text.slice(cursor));
+}
+function sourceArchiveItems(){
+  const rows=new Map();
+  const add=(citation,owner,context="")=>{const text=String(citation||"").trim(),key=sourceKey(text);if(!key)return;if(!rows.has(key))rows.set(key,{citation:text,type:sourceMaterialType(text,context),owners:[],contexts:[]});const row=rows.get(key),ownerKey=`${owner.kind}:${owner.url}`;if(!row.owners.some(item=>`${item.kind}:${item.url}`===ownerKey))row.owners.push(owner);if(context&&!row.contexts.includes(context))row.contexts.push(context);};
+  Object.entries(PEOPLE).forEach(([id,person])=>recordSources(person).forEach(citation=>add(citation,{kind:"person",name:person.name,url:personUrl(id)})));
+  PLACES.forEach(place=>recordSources(place).forEach(citation=>add(citation,{kind:"place",name:place.name,url:placeUrl(place)})));
+  Object.entries(EMIGRANT_BRANCHES).forEach(([branchId,branch])=>{const root=PEOPLE[branch.rootPersonId],branchName=`${root?.name||branch.branchLabel||"Emigrant"}s emigrantgren`;textItems(branch.sources).forEach(citation=>add(citation,{kind:"emigrant",name:branchName,url:emigrantUrl(branchId)}));(branch.sourceGroups||[]).forEach(group=>textItems(group.items).forEach(citation=>add(citation,{kind:"emigrant",name:branchName,url:emigrantUrl(branchId)},group.title||"")));Object.entries(branch.people||{}).forEach(([personId,person])=>textItems(person.sources).forEach(citation=>add(citation,{kind:"person",subtype:"emigrant",name:person.name,url:emigrantPersonUrl(branchId,personId)})));});
+  return [...rows.values()].map(row=>({...row,owners:row.owners.sort((a,b)=>a.name.localeCompare(b.name,"sv"))})).sort((a,b)=>SOURCE_TYPE_LABELS[a.type].localeCompare(SOURCE_TYPE_LABELS[b.type],"sv")||a.citation.localeCompare(b.citation,"sv"));
 }
 function escapeRegExp(value){ return String(value).replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }
 function referenceVariants(value){
@@ -136,15 +175,21 @@ function inferImageCategory(caption,src,fallback=""){
   if(/föremål|smycke|ring|medalj|verktyg|redskap|möbel|bibel|postilla/.test(text))return "object";
   return fallback;
 }
+function imagePersonIds(item){
+  return [...new Set([item?.personIds,item?.taggedPersonIds].flatMap(ids=>Array.isArray(ids)?ids:String(ids||"").split(",")).map(id=>String(id||"").trim()).filter(Boolean))];
+}
 function parseImageValue(item,fallback=""){
   if(typeof item === "string"){
-    const parts=item.split("|").map(part=>part.trim()),src=parts.shift()||"",category=normalizeImageCategory(parts.at(-1));
+    const parts=item.split("|").map(part=>part.trim()),src=parts.shift()||"";let personIds=[];
+    if(/^tags?:/i.test(parts.at(-1)||""))personIds=[...new Set(parts.pop().replace(/^tags?:/i,"").split(",").map(id=>id.trim()).filter(Boolean))];
+    const category=normalizeImageCategory(parts.at(-1));
     if(category)parts.pop();
     const caption=parts.join(" | ").trim();
-    return {src,caption,category:category||inferImageCategory(caption,src,fallback)};
+    return {src,caption,category:category||inferImageCategory(caption,src,fallback),...(personIds.length?{personIds}:{})};
   }
   const src=item?.src||item?.url||"",caption=item?.caption||item?.alt||"";
-  return {src,caption,category:normalizeImageCategory(item?.category||item?.type)||inferImageCategory(caption,src,fallback)};
+  const personIds=imagePersonIds(item);
+  return {src,caption,category:normalizeImageCategory(item?.category||item?.type)||inferImageCategory(caption,src,fallback),...(personIds.length?{personIds}:{})};
 }
 function galleryImages(record, includeProfile=false){
   const fallback=includeProfile?"person":"place";
@@ -153,8 +198,16 @@ function galleryImages(record, includeProfile=false){
   if(includeProfile&&profile&&!/person-placeholder\.svg$/i.test(profile)&&!items.some(item=>item.src===profile)) items.unshift({src:profile,caption:`Porträtt av ${record.name||"personen"}`,category:"person"});
   return items;
 }
-function gallerySection(record, includeProfile=false){
-  const items=galleryImages(record,includeProfile);
+function personGalleryImages(personId){
+  const person=PEOPLE[personId];if(!person)return [];
+  const rows=galleryImages(person,true);
+  Object.entries(PEOPLE).forEach(([ownerId,record])=>{if(ownerId!==personId)galleryImages(record).forEach(image=>{if(imagePersonIds(image).includes(personId))rows.push(image);});});
+  PLACES.forEach(place=>galleryImages(place).forEach(image=>{if(imagePersonIds(image).includes(personId))rows.push(image);}));
+  const merged=new Map();rows.forEach(image=>{const current=merged.get(image.src);merged.set(image.src,current?{...current,caption:current.caption||image.caption,category:current.category||image.category,personIds:[...new Set([...imagePersonIds(current),...imagePersonIds(image)])]}:image);});
+  return [...merged.values()];
+}
+function gallerySection(record, includeProfile=false, personId=""){
+  const items=personId?personGalleryImages(personId):galleryImages(record,includeProfile);
   if(!items.length) return '<p class="detail-empty">Inga bilder är inlagda ännu.</p>';
   return `<p class="detail-media-summary">${items.length} ${items.length===1?'bild':'bilder'} i galleriet</p><div class="detail-media-grid">${items.map((item,index)=>`<figure class="detail-media"><button class="detail-media-button" type="button" data-gallery-item data-gallery-index="${index}" data-gallery-src="${escapeHtml(item.src)}" data-gallery-caption="${escapeHtml(item.caption||'Bild ur familjearkivet')}" aria-label="Öppna bild ${index+1} av ${items.length}"><img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.caption||record.name||'Arkivbild')}" loading="lazy"><figcaption>${escapeHtml(item.caption||'Bild ur familjearkivet')}<br><span class="gallery-category">${escapeHtml(IMAGE_CATEGORY_LABELS[item.category]||'Bild')}</span></figcaption></button></figure>`).join('')}</div>`;
 }
@@ -188,7 +241,7 @@ function personArticle(id){
   const story = person.story?.length ? person.story : ["Ännu inte utforskad."];
   const relations = [...(person.parents || []),PARTNER[id],...(person.children || [])].filter(Boolean);
   const emigrantLink = EMIGRANT_BRANCHES[id] ? `<section class="detail-section"><h2>Emigrantgren</h2><div class="detail-link-grid"><a class="detail-link-card" href="${emigrantUrl(id)}"><span class="detail-link-title">Öppna sekundärt släktträd</span><span class="detail-link-meta">${escapeHtml(EMIGRANT_BRANCHES[id].destinationCountry || "Emigrantarkivet")}</span></a></div></section>` : "";
-  return `<div class="detail-hero"><div><nav class="breadcrumbs" aria-label="Brödsmulor"><a href="/">Startsida</a><span>/</span><a href="/personarkiv/">Personarkiv</a><span>/</span><strong>${escapeHtml(person.name)}</strong></nav><p class="detail-kicker">Personsida</p><h1 class="detail-title">${escapeHtml(person.name)}</h1>${personAliases(person).length?`<p class="detail-name-aliases"><span>Även känd som</span> ${escapeHtml(personAliases(person).join(" · "))}</p>`:""}<p class="detail-subtitle">${escapeHtml([person.role,person.born ? `född ${person.born}`:"",person.died ? `avliden ${person.died}`:""].filter(Boolean).join(" · "))}</p><p class="detail-summary">${linkEntities(story[0])}</p></div><div class="detail-hero-side">${portraitHTML(person)}</div></div><div class="detail-layout"><main class="detail-main"><section class="detail-section"><h2>Livshistoria</h2><div class="detail-story">${story.map(text=>`<p>${linkEntities(text)}</p>`).join("")}</div></section><section class="detail-section"><h2>Livslinje</h2>${timelineList(person.timeline || [])}</section><section class="detail-section"><h2>Bilder</h2>${gallerySection(person,true)}</section></main><aside class="detail-side"><section class="detail-section"><h2>Fakta</h2>${factsList(facts)}</section><section class="detail-section"><h2>Familjerelationer</h2>${listLinks(relations,"Inga relationer inlagda ännu.")}</section>${emigrantLink}</aside></div>`;
+  return `<div class="detail-hero"><div><nav class="breadcrumbs" aria-label="Brödsmulor"><a href="/">Startsida</a><span>/</span><a href="/personarkiv/">Personarkiv</a><span>/</span><strong>${escapeHtml(person.name)}</strong></nav><p class="detail-kicker">Personsida</p><h1 class="detail-title">${escapeHtml(person.name)}</h1>${personAliases(person).length?`<p class="detail-name-aliases"><span>Även känd som</span> ${escapeHtml(personAliases(person).join(" · "))}</p>`:""}<p class="detail-subtitle">${escapeHtml([person.role,person.born ? `född ${person.born}`:"",person.died ? `avliden ${person.died}`:""].filter(Boolean).join(" · "))}</p><p class="detail-summary">${linkEntities(story[0])}</p></div><div class="detail-hero-side">${portraitHTML(person)}<div class="detail-actions"><a class="btn" href="${storyUrl(id)}">Berättelseläge</a></div></div></div><div class="detail-layout"><main class="detail-main"><section class="detail-section"><h2>Livshistoria</h2><div class="detail-story">${story.map(text=>`<p>${linkEntities(text)}</p>`).join("")}</div></section><section class="detail-section"><h2>Livslinje</h2>${timelineList(person.timeline || [])}</section><section class="detail-section"><h2>Bilder</h2>${gallerySection(person,true,id)}</section></main><aside class="detail-side"><section class="detail-section"><h2>Fakta</h2>${factsList(facts)}</section><section class="detail-section"><h2>Familjerelationer</h2>${listLinks(relations,"Inga relationer inlagda ännu.")}</section>${emigrantLink}</aside></div>`;
 }
 function placeMatchesPerson(place, person){
   const haystack = [person.place,...(person.facts || []).flat(),...(person.story || []),...(person.timeline || []).flat()].filter(Boolean).join(" ").toLocaleLowerCase("sv");
@@ -265,14 +318,65 @@ function galleryArchiveItems(){
   PLACES.forEach(place=>galleryImages(place).forEach((image,index)=>items.push({...image,id:`place:${place.id}:image:${index}`,ownerType:"place",ownerId:place.id,ownerName:place.name,ownerUrl:placeUrl(place)})));
   return items.sort((a,b)=>a.ownerName.localeCompare(b.ownerName,"sv")||(a.caption||"").localeCompare(b.caption||"","sv"));
 }
+const DISCOVERY_KIND_LABELS={person:"Person",place:"Gård eller plats",media:"Bild ur arkivet",emigrant:"Emigrantspår"};
+function discoveryInitials(value){return String(value||"N B").split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join("").toLocaleUpperCase("sv");}
+function staticDiscoveryItems(){
+  const rows=[];
+  Object.entries(PEOPLE).forEach(([id,person])=>{const images=galleryImages(person,true),summary=(person.story||[]).find(Boolean)||person.role||"Öppna personsidan för att läsa mer.";rows.push({key:`person:${id}`,kind:"person",title:person.name,summary,meta:[person.born?`född ${person.born}`:"",person.died?`död ${person.died}`:"",person.place].filter(Boolean).join(" · "),image:images[0]?.src||"",href:personUrl(id),score:(person.story?.length||0)*3+(person.timeline?.length||0)*2+recordSources(person).length+images.length*3});});
+  PLACES.forEach(place=>{const images=galleryImages(place),summary=(place.story||[]).find(Boolean)||place.note||"Öppna platsens arkivsida för att läsa mer.";rows.push({key:`place:${place.id}`,kind:"place",title:place.name,summary,meta:[place.area,place.aliases?.length?`${place.aliases.length} alternativa namn`:""].filter(Boolean).join(" · "),image:place.coverImage||images[0]?.src||"",href:placeUrl(place),score:(place.story?.length||0)*3+(place.timeline?.length||0)*2+recordSources(place).length+images.length*3});});
+  galleryArchiveItems().forEach(item=>rows.push({key:`media:${item.id}`,kind:"media",title:item.caption||`Bild kopplad till ${item.ownerName}`,summary:`Publicerad i arkivet för ${item.ownerName}.`,meta:[IMAGE_CATEGORY_LABELS[item.category]||"Bild",item.ownerName].join(" · "),image:item.src,href:item.ownerUrl,score:8}));
+  Object.entries(EMIGRANT_BRANCHES).forEach(([id,branch])=>{const root=PEOPLE[branch.rootPersonId];if(!root)return;rows.push({key:`emigrant:${id}`,kind:"emigrant",title:`${root.name}s emigrantgren`,summary:branch.summary||"Följ emigrantspåret och de dokumenterade efterkommande.",meta:[branch.originCountry,branch.destinationCountry,Object.keys(branch.people||{}).length?`${Object.keys(branch.people||{}).length} personer`:""].filter(Boolean).join(" → "),image:galleryImages(root,true)[0]?.src||"",href:emigrantUrl(id),score:20+(branch.story?.length||0)*2+Object.keys(branch.people||{}).length});});
+  const buckets=Object.fromEntries(Object.keys(DISCOVERY_KIND_LABELS).map(kind=>[kind,rows.filter(row=>row.kind===kind).sort((a,b)=>b.score-a.score||a.title.localeCompare(b.title,"sv"))]));
+  const order=["person","place","person","media","emigrant","place","person","media","person"],selected=[];
+  order.forEach(kind=>{const next=buckets[kind]?.shift();if(next)selected.push(next);});
+  rows.filter(row=>!selected.some(item=>item.key===row.key)).sort((a,b)=>b.score-a.score).some(row=>{selected.push(row);return selected.length>=9;});
+  return selected.slice(0,9);
+}
+function staticDiscoveryMedia(item){return item.image?`<img src="${escapeHtml(item.image)}" alt="" loading="lazy">`:`<div class="discover-media-fallback">${escapeHtml(discoveryInitials(item.title))}</div>`;}
 function galleryArchivePage(){
   const title="Galleriarkiv - Nilsson/Bengtsson släktträd";
   const description="Fotografier, dokument och föremål som hör till personer och gårdar i Nilsson/Bengtsson-släktens familjearkiv.";
   let html=setHead(template,{title,description,path:"/galleri/",jsonLd:{"@context":"https://schema.org","@type":"CollectionPage","name":"Galleriarkiv","description":description,"url":`${SITE_URL}/galleri/`}})
     .replace('<body class="page-home">','<body class="page-galleriarkiv">');
   const items=galleryArchiveItems();
-  const cards=items.map((item,index)=>`<article class="gallery-archive-card category-${escapeHtml(item.category||"place")}"><button class="gallery-archive-button" type="button" data-gallery-item data-gallery-index="${index}" data-gallery-src="${escapeHtml(item.src)}" data-gallery-caption="${escapeHtml(item.caption||`Bild kopplad till ${item.ownerName}`)}" aria-label="Öppna ${escapeHtml(item.caption||`bild kopplad till ${item.ownerName}`)}"><img class="gallery-archive-image" src="${escapeHtml(item.src)}" alt="${escapeHtml(item.caption||`Bild kopplad till ${item.ownerName}`)}" loading="lazy"></button><div class="gallery-archive-body"><p class="gallery-archive-caption">${escapeHtml(item.caption||"Bild ur familjearkivet")}</p><div class="gallery-archive-meta"><span class="gallery-category">${escapeHtml(IMAGE_CATEGORY_LABELS[item.category]||"Bild")}</span><a class="gallery-owner-link" href="${item.ownerUrl}">${escapeHtml(item.ownerName)}</a></div></div></article>`).join("")||'<p class="detail-empty">Inget bildmaterial är publicerat ännu.</p>';
+  const cards=items.map((item,index)=>`<article class="gallery-archive-card category-${escapeHtml(item.category||"place")}"><button class="gallery-archive-button" type="button" data-gallery-item data-gallery-index="${index}" data-gallery-src="${escapeHtml(item.src)}" data-gallery-caption="${escapeHtml(item.caption||`Bild kopplad till ${item.ownerName}`)}" aria-label="Öppna ${escapeHtml(item.caption||`bild kopplad till ${item.ownerName}`)}"><img class="gallery-archive-image" src="${escapeHtml(item.src)}" alt="${escapeHtml(item.caption||`Bild kopplad till ${item.ownerName}`)}" loading="lazy"></button><div class="gallery-archive-body"><p class="gallery-archive-caption">${escapeHtml(item.caption||"Bild ur familjearkivet")}</p><div class="gallery-archive-meta"><span class="gallery-category">${escapeHtml(IMAGE_CATEGORY_LABELS[item.category]||"Bild")}</span><div class="gallery-owner-links">${[...(item.ownerType==="person"?[item.ownerId]:[]),...imagePersonIds(item)].filter((id,pos,ids)=>PEOPLE[id]&&ids.indexOf(id)===pos).map(id=>`<a class="gallery-owner-link" href="${personUrl(id)}">${escapeHtml(PEOPLE[id].name)}</a>`).join("")}${item.ownerType==="place"?`<a class="gallery-owner-link place" href="${item.ownerUrl}">${escapeHtml(item.ownerName)}</a>`:""}</div></div></div></article>`).join("")||'<p class="detail-empty">Inget bildmaterial är publicerat ännu.</p>';
   return html.replace('<span class="archive-count" id="galleryArchiveCount"></span>',`<span class="archive-count" id="galleryArchiveCount">${items.length} ${items.length===1?"post":"poster"} i arkivet</span>`).replace('<div id="galleryArchive" class="gallery-archive-grid"></div>',`<div id="galleryArchive" class="gallery-archive-grid">${cards}</div>`);
+}
+function discoveryPage(){
+  const title="Upptäck familjearkivet - Nilsson/Bengtsson släktträd";
+  const description="Upptäck personer, gårdar, bilder och emigrantspår ur Nilsson/Bengtsson-släktens dokumenterade familjearkiv.";
+  let html=setHead(template,{title,description,path:"/upptack/",jsonLd:{"@context":"https://schema.org","@type":"CollectionPage","name":"Upptäck familjearkivet",description,"url":`${SITE_URL}/upptack/`}}).replace('<body class="page-home">','<body class="page-upptack">');
+  const rows=staticDiscoveryItems(),main=rows[0],stats=[[Object.keys(PEOPLE).length,"personer"],[PLACES.length,"platser"],[galleryArchiveItems().length,"bilder"],[sourceArchiveItems().length,"källor"]];
+  const feature=main?`<article class="discover-feature"><div class="discover-feature-media">${staticDiscoveryMedia(main)}</div><div class="discover-feature-copy"><span class="discover-kind">Dagens upptäckt · ${escapeHtml(DISCOVERY_KIND_LABELS[main.kind])}</span><h2 class="discover-feature-title">${escapeHtml(main.title)}</h2><p class="discover-meta">${escapeHtml(main.meta)}</p><p class="discover-summary">${escapeHtml(main.summary)}</p><a class="btn" href="${escapeHtml(main.href)}">Öppna i arkivet</a></div></article>`:'<p class="discover-empty">Det finns ännu inget publicerat material.</p>';
+  const cards=rows.slice(1).map(item=>`<a class="discover-card" href="${escapeHtml(item.href)}"><div class="discover-card-media">${staticDiscoveryMedia(item)}</div><div class="discover-card-body"><span class="discover-kind">${escapeHtml(DISCOVERY_KIND_LABELS[item.kind])}</span><h2 class="discover-card-title">${escapeHtml(item.title)}</h2><p class="discover-summary">${escapeHtml(item.summary)}</p><p class="discover-meta">${escapeHtml(item.meta)}</p></div></a>`).join("");
+  return html.replace('<div class="discover-stats" id="discoverStats" aria-label="Arkivets omfattning"></div>',`<div class="discover-stats" id="discoverStats" aria-label="Arkivets omfattning">${stats.map(([value,label])=>`<span class="discover-stat"><strong>${value}</strong>${label}</span>`).join("")}</div>`).replace('<div id="discoverFeature" aria-live="polite"></div>',`<div id="discoverFeature" aria-live="polite">${feature}</div>`).replace('<div class="discover-grid" id="discoverGrid"></div>',`<div class="discover-grid" id="discoverGrid">${cards}</div>`);
+}
+function sourceArchivePage(){
+  const title="Källarkiv - Nilsson/Bengtsson släktträd";
+  const description="Sökbara källhänvisningar till personer, gårdar, platser och emigrantgrenar i Nilsson/Bengtsson-släktens familjearkiv.";
+  let html=setHead(template,{title,description,path:"/kallor/",jsonLd:{"@context":"https://schema.org","@type":"CollectionPage","name":"Källarkiv",description,"url":`${SITE_URL}/kallor/`}})
+    .replace('<body class="page-home">','<body class="page-kallarkiv">');
+  const items=sourceArchiveItems();
+  const cards=items.map(row=>`<article class="source-card"><div class="source-card-head"><span class="source-type ${escapeHtml(row.type)}">${escapeHtml(SOURCE_TYPE_LABELS[row.type])}</span><span class="source-owner-count">${row.owners.length} ${row.owners.length===1?"koppling":"kopplingar"}</span></div><p class="source-citation">${sourceCitationHTML(row.citation)}</p>${row.contexts.length?`<p class="source-context">Källgrupp: ${escapeHtml(row.contexts.join(" · "))}</p>`:""}<div class="source-owner-list" aria-label="Källan används för">${row.owners.map(owner=>`<a class="source-owner-link ${escapeHtml(owner.kind)}${owner.subtype?` ${escapeHtml(owner.subtype)}`:""}" href="${escapeHtml(owner.url)}">${escapeHtml(owner.name)}</a>`).join("")}</div></article>`).join("")||'<p class="detail-empty">Inga källhänvisningar är publicerade ännu.</p>';
+  return html.replace('<span class="archive-count" id="sourceArchiveCount"></span>',`<span class="archive-count" id="sourceArchiveCount">${items.length} ${items.length===1?"unik källhänvisning":"unika källhänvisningar"} i arkivet</span>`).replace('<div id="sourceArchive" class="source-archive-list"></div>',`<div id="sourceArchive" class="source-archive-list">${cards}</div>`);
+}
+function relationshipPage(){
+  const title = "Hur är vi släkt? - Nilsson/Bengtsson släktträd";
+  const description = "Jämför två personer och följ den dokumenterade släktkedjan mellan dem i Nilsson/Bengtsson familjearkiv.";
+  return setHead(template,{title,description,path:"/slaktskap/",jsonLd:{"@context":"https://schema.org","@type":"WebApplication","name":"Hur är vi släkt?","description":description,"url":`${SITE_URL}/slaktskap/`,"applicationCategory":"GenealogyApplication"}})
+    .replace('<body class="page-home">','<body class="page-slaktskap">');
+}
+function journeyPage(){
+  const title = "Historisk kartresa - Nilsson/Bengtsson släktträd";
+  const description = "Följ släktingars dokumenterade livshändelser kronologiskt mellan gårdar, orter och socknar på en interaktiv karta.";
+  return setHead(template,{title,description,path:"/kartresa/",jsonLd:{"@context":"https://schema.org","@type":"WebApplication","name":"Historisk kartresa","description":description,"url":`${SITE_URL}/kartresa/`,"applicationCategory":"GenealogyApplication"}})
+    .replace('<body class="page-home">','<body class="page-kartresa">');
+}
+function storyPage(){
+  const title="Berättelseläge - Nilsson/Bengtsson släktträd";
+  const description="Läs dokumenterade livshistorier kapitel för kapitel med bilder, tidslinjer, platser och familjerelationer.";
+  return setHead(template,{title,description,path:"/berattelser/",jsonLd:{"@context":"https://schema.org","@type":"WebApplication","name":"Berättelseläge",description,"url":`${SITE_URL}/berattelser/`,"applicationCategory":"GenealogyApplication"}})
+    .replace('<body class="page-home">','<body class="page-berattelser">');
 }
 function contactPage(){
   const title = "Kontakt - Nilsson/Bengtsson släktträd";
@@ -287,10 +391,15 @@ function writePage(path, html){
 }
 
 const emigrantPersonPaths=Object.entries(EMIGRANT_BRANCHES).flatMap(([branchId,branch])=>Object.keys(branch.people||{}).map(personId=>emigrantPersonUrl(branchId,personId)));
-const paths = ["/","/personarkiv/","/gardar/","/galleri/","/emigranter/","/kontakt/",...Object.keys(PEOPLE).map(personUrl),...PLACES.map(placeUrl),...Object.keys(EMIGRANT_BRANCHES).map(emigrantUrl),...emigrantPersonPaths];
+const paths = ["/","/upptack/","/personarkiv/","/slaktskap/","/kartresa/","/berattelser/","/gardar/","/galleri/","/kallor/","/emigranter/","/kontakt/",...Object.keys(PEOPLE).map(personUrl),...PLACES.map(placeUrl),...Object.keys(EMIGRANT_BRANCHES).map(emigrantUrl),...emigrantPersonPaths];
+writePage("upptack/index.html", discoveryPage());
 writePage("personarkiv/index.html", archivePage("personarkiv"));
+writePage("slaktskap/index.html", relationshipPage());
+writePage("kartresa/index.html", journeyPage());
+writePage("berattelser/index.html", storyPage());
 writePage("gardar/index.html", archivePage("gardarkiv"));
 writePage("galleri/index.html", galleryArchivePage());
+writePage("kallor/index.html", sourceArchivePage());
 writePage("emigranter/index.html", emigrantArchivePage());
 writePage("kontakt/index.html", contactPage());
 Object.keys(PEOPLE).forEach(id=>{
