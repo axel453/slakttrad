@@ -3033,29 +3033,54 @@ function initSiteNavigation(){
 function initMobileNavigation(){
   const nav = document.querySelector('.site-nav');
   const toggle = document.getElementById('navToggle');
+  const closeButton = document.getElementById('mobileMenuClose');
+  const backdrop = document.getElementById('navBackdrop');
+  const megaMenus = [...document.querySelectorAll('.mega-menu')];
+  const accessMenu = document.querySelector('.access-menu');
   if(!nav || !toggle) return;
-  const close = ()=>{
+  const close = (returnFocus=false)=>{
     nav.classList.remove('menu-open');
+    document.body.classList.remove('nav-open');
     toggle.setAttribute('aria-expanded','false');
     toggle.setAttribute('aria-label','Öppna meny');
     toggle.title = 'Öppna meny';
     toggle.textContent = '☰';
-    document.querySelector('.access-menu')?.removeAttribute('open');
+    accessMenu?.removeAttribute('open');
+    megaMenus.forEach(menu=>menu.removeAttribute('open'));
+    if(returnFocus)toggle.focus();
   };
   toggle.addEventListener('click',()=>{
     const open = !nav.classList.contains('menu-open');
     nav.classList.toggle('menu-open',open);
+    document.body.classList.toggle('nav-open',open);
     toggle.setAttribute('aria-expanded',String(open));
     toggle.setAttribute('aria-label',open ? 'Stäng meny' : 'Öppna meny');
     toggle.title = open ? 'Stäng meny' : 'Öppna meny';
     toggle.textContent = open ? '×' : '☰';
+    if(open)window.requestAnimationFrame(()=>closeButton?.focus());
   });
-  nav.addEventListener('click',event=>{ if(event.target.closest('a')) close(); });
+  closeButton?.addEventListener('click',()=>close(true));
+  backdrop?.addEventListener('click',()=>close(true));
+  document.querySelectorAll('[data-mobile-mega-toggle]').forEach(button=>button.addEventListener('click',()=>{
+    if(!window.matchMedia('(max-width: 900px)').matches)return;
+    const column=button.closest('.mega-column'),willOpen=!column?.classList.contains('open');
+    document.querySelectorAll('.mega-column').forEach(other=>{other.classList.remove('open');other.querySelector('[data-mobile-mega-toggle]')?.setAttribute('aria-expanded','false');});
+    if(willOpen){column.classList.add('open');button.setAttribute('aria-expanded','true');}
+  }));
+  megaMenus.forEach(menu=>menu.addEventListener('toggle',()=>{
+    if(!menu.open) return;
+    accessMenu?.removeAttribute('open');
+    megaMenus.filter(other=>other!==menu).forEach(other=>other.removeAttribute('open'));
+    refreshPageIcons();
+  }));
+  accessMenu?.addEventListener('toggle',()=>{if(accessMenu.open)megaMenus.forEach(menu=>menu.removeAttribute('open'));});
+  nav.addEventListener('click',event=>{ if(event.target.closest('a')) close(false); });
   document.addEventListener('click',event=>{
-    const menu = document.querySelector('.access-menu');
-    if(menu?.open && !menu.contains(event.target)) menu.removeAttribute('open');
+    if(accessMenu?.open && !accessMenu.contains(event.target)) accessMenu.removeAttribute('open');
+    megaMenus.forEach(menu=>{if(menu.open&&!menu.contains(event.target))menu.removeAttribute('open');});
   });
-  window.matchMedia('(min-width: 901px)').addEventListener?.('change',event=>{ if(event.matches) close(); });
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&nav.classList.contains('menu-open'))close(true);});
+  window.matchMedia('(min-width: 901px)').addEventListener?.('change',event=>{ if(event.matches) close(false); });
 }
 function updateActiveNav(){
   const route = currentRoute();

@@ -461,3 +461,23 @@ test('generated discover page contains archive links and is in the sitemap',()=>
   assert.match(page,/class="discover-card"/);
   assert.match(sitemap,/https:\/\/axels-slakt\.vercel\.app\/upptack\//);
 });
+
+test('generated pages use the grouped archive mega menu',()=>{
+  const page=fs.readFileSync(path.join(root,'upptack/index.html'),'utf8');
+  assert.match(page,/<details class="mega-menu">/);
+  assert.match(page,/>Människor\s*</);
+  assert.match(page,/>Platser och resor\s*</);
+  assert.match(page,/>Material och belägg\s*</);
+  ['/personarkiv/','/berattelser/','/slaktskap/','/gardar/','/kartresa/','/emigranter/','/galleri/','/kallor/'].forEach(url=>assert.match(page,new RegExp(`href="${url}"`)));
+  assert.match(page,/data-lucide="chevron-down"/);
+});
+
+test('generated pages include the mobile navigation drawer and archive accordions',()=>{
+  const page=fs.readFileSync(path.join(root,'upptack/index.html'),'utf8');
+  assert.match(page,/id="mobileMenuClose"/);
+  assert.match(page,/id="navBackdrop"/);
+  assert.match(page,/body\.nav-open\{overflow:hidden\}/);
+  assert.match(page,/width:min\(400px,calc\(100vw - 28px\)\)/);
+  assert.equal((page.match(/data-mobile-mega-toggle/g)||[]).length,3);
+  assert.match(page,/class="mega-column people open"/);
+});
