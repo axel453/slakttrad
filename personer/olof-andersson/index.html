@@ -61,7 +61,7 @@
   .nav-access{position:absolute;right:0;top:calc(100% + 9px);z-index:20;width:190px;display:grid;gap:5px;padding:8px;border:1px solid var(--rule);border-radius:9px;background:var(--surface);box-shadow:0 18px 42px -24px rgba(23,33,29,.42)}
   .nav-access .nav-link{width:100%;min-height:40px;display:flex;align-items:center;justify-content:flex-start;text-align:left;background:var(--surface)}
   [data-page]{display:none}
-  body.page-home [data-page="home"],body.page-upptack [data-page="upptack"],body.page-personarkiv [data-page="personarkiv"],body.page-slaktskap [data-page="slaktskap"],body.page-kartresa [data-page="kartresa"],body.page-berattelser [data-page="berattelser"],body.page-gardarkiv [data-page="gardarkiv"],body.page-emigrantarkiv [data-page="emigrantarkiv"],body.page-galleriarkiv [data-page="galleriarkiv"],body.page-kallarkiv [data-page="kallarkiv"],body.page-contact [data-page="contact"],body.page-detail [data-page="detail"]{display:block}
+  body.page-home [data-page="home"],body.page-upptack [data-page="upptack"],body.page-personarkiv [data-page="personarkiv"],body.page-slaktskap [data-page="slaktskap"],body.page-kartresa [data-page="kartresa"],body.page-berattelser [data-page="berattelser"],body.page-gardarkiv [data-page="gardarkiv"],body.page-emigrantarkiv [data-page="emigrantarkiv"],body.page-galleriarkiv [data-page="galleriarkiv"],body.page-kallarkiv [data-page="kallarkiv"],body.page-contribute [data-page="contribute"],body.page-contact [data-page="contact"],body.page-detail [data-page="detail"]{display:block}
   header.masthead{padding:48px 0 28px;text-align:left}
   .eyebrow{font-family:"Spline Sans Mono",monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--thread);margin:0 0 14px}
   h1{font-weight:700;font-size:clamp(2.2rem,5vw,4.15rem);line-height:.96;letter-spacing:0;margin:0;max-width:860px}
@@ -246,6 +246,18 @@
   .link{fill:none;stroke:var(--thread);stroke-width:2;opacity:.72;stroke-linejoin:round;stroke-linecap:round}
   .link.direct{stroke:var(--thread-deep);stroke-width:3.4;opacity:.96}
   .link.faint{stroke:var(--ink-faint);stroke-dasharray:4 6;opacity:.38;stroke-width:1.5}
+
+  .activity-section{padding:48px 0 52px;border-top:1px solid var(--rule);scroll-margin-top:78px}
+  .activity-head{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:22px}
+  .activity-head h2{font-size:1.7rem;line-height:1.15;margin:0}.activity-head-copy{max-width:680px}.activity-head-copy .sec-kicker{margin-bottom:7px}.activity-intro{margin:8px 0 0;color:var(--ink-soft);font-size:14px}
+  .activity-archive-link{display:inline-flex;align-items:center;gap:7px;flex:none;color:var(--thread-deep);font-size:12px;font-weight:700;text-decoration:none}.activity-archive-link:hover{text-decoration:underline}.activity-archive-link svg{width:16px;height:16px}
+  .activity-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .activity-card{min-width:0;display:grid;grid-template-columns:58px minmax(0,1fr);gap:13px;align-items:center;min-height:112px;border:1px solid var(--rule);border-radius:9px;padding:14px;background:var(--surface);color:var(--ink);text-decoration:none;box-shadow:0 16px 34px -32px rgba(23,33,29,.45);transition:border-color .16s,background .16s,transform .16s}
+  .activity-card:hover{border-color:rgba(63,125,90,.42);background:#F7FAF7;transform:translateY(-1px)}
+  .activity-visual{width:58px;height:72px;display:grid;place-items:center;overflow:hidden;border-radius:7px;background:#EAF3ED;color:var(--thread-deep)}.activity-visual.place{background:#EDF3F7;color:#3D637A}.activity-visual img{width:100%;height:100%;object-fit:cover}.activity-visual svg{width:23px;height:23px}
+  .activity-copy{min-width:0}.activity-meta{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-family:"Spline Sans Mono",monospace;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)}.activity-kind{color:var(--thread)}.activity-title{display:block;margin:5px 0 0;font-size:14px;line-height:1.25;color:var(--ink);overflow-wrap:anywhere}.activity-summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:5px 0 0;color:var(--ink-soft);font-size:11.5px;line-height:1.42}
+  .activity-empty{grid-column:1/-1;display:flex;align-items:center;gap:11px;min-height:84px;border:1px dashed #C9D3CC;border-radius:9px;padding:18px;color:var(--ink-soft);background:rgba(255,255,255,.5);font-size:13px}.activity-empty svg{width:20px;height:20px;color:var(--thread);flex:none}
+  .activity-actions{display:flex;justify-content:center;margin-top:18px}.activity-more{min-height:42px}.activity-more[hidden]{display:none}
 
   .unit{position:absolute;display:flex;gap:12px;align-items:stretch}
   .person-card-shell{position:relative;display:flex;flex:none;width:max-content}
@@ -556,6 +568,25 @@
   .step::before{counter-increment:step;content:counter(step);font-weight:700;font-size:1rem;color:var(--thread);line-height:1;flex:none;width:30px;height:30px;border-radius:999px;background:#EDF6EF;display:grid;place-items:center}
   .step h3{font-weight:700;font-size:1.08rem;margin:0 0 6px}
   .step p{margin:0;font-size:14.5px;color:var(--ink-soft);line-height:1.55}
+  .contribution-page{padding:58px 0 78px;scroll-margin-top:78px}
+  .contribution-header{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(270px,.65fr);gap:56px;align-items:end;padding-bottom:38px;border-bottom:1px solid var(--rule)}
+  .contribution-title{font-size:clamp(2.35rem,5vw,4.3rem);line-height:.98;letter-spacing:0;margin:0;max-width:800px}
+  .contribution-lead{font-size:1.08rem;line-height:1.65;color:var(--ink-soft);max-width:700px;margin:18px 0 0}
+  .contribution-process{display:grid;gap:16px;border-left:1px solid var(--rule);padding-left:28px;counter-reset:contribution-step}
+  .contribution-process div{position:relative;padding-left:38px}.contribution-process div::before{counter-increment:contribution-step;content:counter(contribution-step);position:absolute;left:0;top:0;width:25px;height:25px;display:grid;place-items:center;border-radius:50%;background:#EAF4ED;color:var(--thread-deep);font-size:11px;font-weight:750}
+  .contribution-process strong{display:block;font-size:13px}.contribution-process span{display:block;margin-top:3px;color:var(--ink-faint);font-size:12px;line-height:1.45}
+  .contribution-layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:42px;align-items:start;margin-top:38px}
+  .contribution-form{border:1px solid var(--rule);border-radius:10px;background:var(--surface);padding:28px;box-shadow:0 24px 60px -48px rgba(23,33,29,.4)}
+  .contribution-form h2{margin:0 0 5px;font-size:1.35rem}.contribution-form-intro{margin:0 0 24px;color:var(--ink-soft);font-size:13px}
+  .contribution-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.contribution-field{display:grid;gap:7px;min-width:0}.contribution-field.full{grid-column:1/-1}.contribution-field>span,.contribution-label{font-size:12px;font-weight:700;color:var(--ink-soft)}
+  .contribution-field input,.contribution-field select,.contribution-field textarea{width:100%;min-height:46px;border:1px solid #CBD6CF;border-radius:7px;background:#fff;color:var(--ink);padding:11px 12px;font:inherit;outline:none}.contribution-field textarea{min-height:150px;resize:vertical;line-height:1.55}.contribution-field input:focus,.contribution-field select:focus,.contribution-field textarea:focus{border-color:var(--thread);box-shadow:0 0 0 3px rgba(63,125,90,.12)}
+  .contribution-field small{color:var(--ink-faint);font-size:11px;line-height:1.45}.contribution-entity-row{display:grid;grid-template-columns:180px minmax(0,1fr);gap:10px}.contribution-entity-search[disabled]{background:var(--paper-deep);color:var(--ink-faint)}
+  .contribution-files{min-height:0!important;padding:12px!important;border-style:dashed!important;background:#F8FAF7!important}.contribution-file-summary{min-height:18px;margin:0;color:var(--thread-deep);font-size:11px}
+  .contribution-consent{display:flex;align-items:flex-start;gap:9px;margin-top:4px;color:var(--ink-soft);font-size:12px;line-height:1.5}.contribution-consent input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--thread);flex:none}
+  .contribution-honeypot{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+  .contribution-submit{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:22px}.contribution-submit .btn{min-height:46px;background:var(--thread);border-color:var(--thread);color:#fff}.contribution-submit .btn:hover{background:var(--thread-deep)}.contribution-submit .btn:disabled{opacity:.55;cursor:wait}
+  .contribution-message{margin:0;font-size:12px;color:var(--thread-deep)}.contribution-message.error{color:#9B3838}.contribution-success{border-left:3px solid var(--thread);padding:14px 0 14px 16px}.contribution-success strong{display:block}.contribution-success span{display:block;margin-top:3px;color:var(--ink-soft);font-size:12px}
+  .contribution-aside{display:grid;gap:24px}.contribution-aside section{border-top:1px solid var(--rule);padding-top:18px}.contribution-aside section:first-child{border-top:0;padding-top:0}.contribution-aside h2{font-size:1rem;margin:0 0 9px}.contribution-aside p,.contribution-aside li{font-size:12.5px;line-height:1.55;color:var(--ink-soft)}.contribution-aside ul{margin:0;padding-left:18px}.contribution-aside p{margin:0}.contribution-privacy{border-left:3px solid var(--thread);padding-left:14px!important}
   .contact-page{padding:58px 0 72px;scroll-margin-top:78px}
   .contact-header{max-width:760px}
   .contact-title{font-size:clamp(2.25rem,5vw,4rem);line-height:1;letter-spacing:0;margin:0;max-width:780px}
@@ -591,9 +622,12 @@
     .relationship-page{padding:38px 0 52px}.relationship-title{font-size:2.35rem}.relationship-form{margin-top:28px;padding:16px}.relationship-pickers{grid-template-columns:minmax(0,1fr);gap:12px}.relationship-swap{transform:rotate(90deg);margin:-2px 0;justify-self:start}.relationship-actions,.relationship-submit{width:100%}.relationship-submit{justify-content:center}.relationship-result{margin-top:30px;padding-top:26px}.relationship-chain-item,.relationship-chain-connector{grid-template-columns:30px minmax(0,1fr);gap:10px}.relationship-person-link{grid-template-columns:54px minmax(0,1fr);gap:11px;padding:11px}.relationship-person-photo{width:54px;height:54px}
     .journey-page{padding:38px 0 52px}.journey-title{font-size:2.35rem}.journey-picker-form{grid-template-columns:1fr;margin-top:26px}.journey-workspace{grid-template-columns:1fr;min-height:0}.journey-map{min-height:390px}.journey-panel{border-left:0;border-top:1px solid var(--rule);padding:18px;min-height:450px}.journey-timeline{grid-template-columns:1fr}.journey-step{min-height:96px}.journey-event-text{font-size:1rem}
     .story-page{padding:38px 0 52px}.story-title{font-size:2.35rem}.story-picker-form{grid-template-columns:1fr;margin-top:26px}.story-reader{grid-template-columns:1fr;min-height:0}.story-visual{min-height:340px}.story-copy{min-height:500px;padding:20px;border-left:0;border-top:1px solid var(--rule)}.story-chapter-kicker{margin-top:26px}.story-chapter-title{font-size:1.8rem}.story-chapter-body p{font-size:1.12rem}.story-index{grid-template-columns:1fr 1fr}.story-monogram{font-size:5rem}
+    .contribution-page{padding:38px 0 52px}.contribution-header,.contribution-layout{grid-template-columns:1fr;gap:28px}.contribution-title{font-size:2.35rem}.contribution-process{border-left:0;border-top:1px solid var(--rule);padding:22px 0 0}.contribution-form{padding:18px}.contribution-grid{grid-template-columns:1fr}.contribution-field.full{grid-column:auto}.contribution-entity-row{grid-template-columns:1fr}.contribution-submit{align-items:stretch;flex-direction:column}.contribution-submit .btn{justify-content:center}.contribution-aside{gap:18px}
     .contact-page{padding:38px 0 48px}.contact-title{font-size:2.35rem}.contact-layout{grid-template-columns:1fr;gap:26px;margin-top:30px;padding-top:28px}.contact-topics{grid-template-columns:1fr}.contact-details{padding:18px}
     .media-lightbox{grid-template-columns:48px minmax(0,1fr) 48px;grid-template-rows:58px minmax(0,1fr) auto;padding:8px}.media-lightbox-figure{grid-column:1/-1;grid-row:1/4;padding:64px 0 62px}.media-lightbox-close{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:52px;height:52px;font-size:38px}.media-lightbox-nav{position:relative;z-index:1;width:46px;height:58px}.media-lightbox-image{max-height:calc(100vh - 142px)}
   }
+  @media (max-width:900px) and (min-width:641px){.activity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:640px){.activity-section{padding:36px 0 40px}.activity-head{align-items:flex-start;flex-direction:column;gap:12px;margin-bottom:17px}.activity-head h2{font-size:1.45rem}.activity-grid{grid-template-columns:1fr}.activity-card{min-height:104px;grid-template-columns:54px minmax(0,1fr);padding:12px}.activity-visual{width:54px;height:68px}}
   @media print{
     .site-header,.panel,.scrim,.detail-actions,.access-panel,footer{display:none !important}
     body{background:#fff;color:#000;font-size:12pt}
@@ -650,7 +684,7 @@
               </section>
             </div>
             <div class="mega-footer">
-              <div class="mega-footer-links"><a class="mega-footer-link" href="/" data-nav="home"><i data-lucide="network" aria-hidden="true"></i>Öppna hela släktträdet</a><a class="mega-footer-link" href="/kontakt/" data-nav="contact"><i data-lucide="mail" aria-hidden="true"></i>Bidra med material</a></div>
+              <div class="mega-footer-links"><a class="mega-footer-link" href="/" data-nav="home"><i data-lucide="network" aria-hidden="true"></i>Öppna hela släktträdet</a><a class="mega-footer-link" href="/familjebidrag/" data-nav="contribute"><i data-lucide="heart-handshake" aria-hidden="true"></i>Lämna familjebidrag</a></div>
               <p class="mega-footer-note">Utforska personer, platser och källor i familjearkivet.</p>
             </div>
           </div>
@@ -778,6 +812,21 @@
       <div class="canvas" id="canvas"><svg class="links" id="links"></svg></div>
     </div>
   </div>
+
+  <section class="activity-section" id="senaste" data-page="home" aria-labelledby="activityHeading">
+    <div class="activity-head">
+      <div class="activity-head-copy">
+        <p class="sec-kicker">Nytt i familjearkivet</p>
+        <h2 id="activityHeading">Senaste uppdateringarna</h2>
+        <p class="activity-intro">Följ nya personer, bilder och berättelser när arkivet växer.</p>
+      </div>
+      <a class="activity-archive-link" href="/upptack/"><span>Utforska arkivet</span><i data-lucide="arrow-right" aria-hidden="true"></i></a>
+    </div>
+    <div class="activity-grid" id="homeActivity" aria-live="polite">
+      <div class="activity-empty"><i data-lucide="loader-circle" aria-hidden="true"></i><span>Hämtar de senaste uppdateringarna …</span></div>
+    </div>
+    <div class="activity-actions"><button class="btn activity-more" id="activityMore" type="button" hidden>Visa fler</button></div>
+  </section>
 
   <section class="detail-page open" id="detailPage" data-page="detail" aria-live="polite"><div class="detail-hero"><div><nav class="breadcrumbs" aria-label="Brödsmulor"><a href="/">Startsida</a><span>/</span><a href="/personarkiv/">Personarkiv</a><span>/</span><strong>Olof Andersson</strong></nav><p class="detail-kicker">Personsida</p><h1 class="detail-title">Olof Andersson</h1><p class="detail-subtitle">Anna Olofsdotters far</p><p class="detail-summary"><a class="entity-link" href="/personer/olof-andersson/">Olof Andersson</a> gifter sig 10 februari 1765 med <a class="entity-link" href="/personer/anna-martensdotter/">Anna Mårtensdotter</a> från <a class="entity-link place-reference" href="/gardar/traslov/">Träslöv</a> Jön Nilsgård. Vigselnotisen anger honom som dräng från <a class="entity-link place-reference" href="/gardar/dagsas/">Dagsås</a>, vilket visar att han kom in i gårdsmiljön genom äktenskapet.</p></div><div class="detail-hero-side"><span class="portrait-frame detail-photo" style="--photo-x:50%;--photo-y:50%;--photo-zoom:1;"><img class="portrait-image" src="/assets/person-placeholder.svg" alt="Porträtt av Olof Andersson" loading="eager"></span><div class="detail-actions"><a class="btn" href="/berattelser/?person=olof-andersson">Berättelseläge</a></div></div></div><div class="detail-layout"><main class="detail-main"><section class="detail-section"><h2>Livshistoria</h2><div class="detail-story"><p><a class="entity-link" href="/personer/olof-andersson/">Olof Andersson</a> gifter sig 10 februari 1765 med <a class="entity-link" href="/personer/anna-martensdotter/">Anna Mårtensdotter</a> från <a class="entity-link place-reference" href="/gardar/traslov/">Träslöv</a> Jön Nilsgård. Vigselnotisen anger honom som dräng från <a class="entity-link place-reference" href="/gardar/dagsas/">Dagsås</a>, vilket visar att han kom in i gårdsmiljön genom äktenskapet.</p><p>Han är bekräftad som far till <a class="entity-link" href="/personer/anna-olofsdotter/">Anna Olofsdotter</a> i hennes födelse- och dopnotis 1767 och återfinns senare i hushållet vid <a class="entity-link place-reference" href="/gardar/wahlagarden-valagarden-jon-nilsgard/">N:o 5 Jon Nilsgård</a>.</p></div></section><section class="detail-section"><h2>Livslinje</h2><ol class="detail-timeline"><li><span class="tl-y">1765-02-10</span><span class="tl-t">Vigs med <a class="entity-link" href="/personer/anna-martensdotter/">Anna Mårtensdotter</a> från <a class="entity-link place-reference" href="/gardar/traslov/">Träslöv</a> Jön Nilsgård.</span></li><li><span class="tl-y">1767-06-17</span><span class="tl-t">Dottern <a class="entity-link" href="/personer/anna-olofsdotter/">Anna Olofsdotter</a> föds vid <a class="entity-link place-reference" href="/gardar/wahlagarden-valagarden-jon-nilsgard/">Jon Nilsgård</a>.</span></li><li><span class="tl-y">1787-1800</span><span class="tl-t">Återfinns i hushållet vid <a class="entity-link place-reference" href="/gardar/wahlagarden-valagarden-jon-nilsgard/">N:o 5 Jon Nilsgård</a>.</span></li></ol></section><section class="detail-section"><h2>Bilder</h2><p class="detail-empty">Inga bilder är inlagda ännu.</p></section></main><aside class="detail-side"><section class="detail-section"><h2>Fakta</h2><ul class="detail-facts"><li><span class="k">Gård/plats</span><span class="v"><a class="entity-link place-reference" href="/gardar/dagsas/">Dagsås</a> / <a class="entity-link place-reference" href="/gardar/wahlagarden-valagarden-jon-nilsgard/">Jon Nilsgård</a>, <a class="entity-link place-reference" href="/gardar/traslov/">Träslöv</a></span></li><li><span class="k">Hustru</span><span class="v"><a class="entity-link" href="/personer/anna-martensdotter/">Anna Mårtensdotter</a></span></li><li><span class="k">Vigsel</span><span class="v">1765-02-10 med <a class="entity-link" href="/personer/anna-martensdotter/">Anna Mårtensdotter</a> från <a class="entity-link place-reference" href="/gardar/traslov/">Träslöv</a> Jön Nilsgård</span></li><li><span class="k">Hemort vid vigsel</span><span class="v"><a class="entity-link place-reference" href="/gardar/dagsas/">Dagsås</a></span></li><li><span class="k">Dotter</span><span class="v"><a class="entity-link" href="/personer/anna-olofsdotter/">Anna Olofsdotter</a>, född 1767-06-17</span></li><li><span class="k">Ålder i husförhör</span><span class="v">56 år</span></li><li><span class="k">Bostad</span><span class="v"><a class="entity-link place-reference" href="/gardar/wahlagarden-valagarden-jon-nilsgard/">N:o 5 Jon Nilsgård</a></span></li><li><span class="k">Källor</span><span class="v"><a class="entity-link place-reference" href="/gardar/traslov/">Träslöv</a> CI:4 Bild 1180 / Sida 223; CI:4 Bild 490 / Sida 87; <a class="entity-link place-reference" href="/gardar/traslov/">Träslöv</a> AI:3 Bild 85 / Sida 111</span></li></ul></section><section class="detail-section"><h2>Familjerelationer</h2><div class="detail-link-grid"><a class="detail-link-card" href="/personer/anna-martensdotter/"><span class="detail-link-title">Anna Mårtensdotter</span><span class="detail-link-meta">1732-04-24 · Anna Olofsdotters mor</span></a><a class="detail-link-card" href="/personer/anna-olofsdotter/"><span class="detail-link-title">Anna Olofsdotter</span><span class="detail-link-meta">1767-06-17 · Bengta Börjesdotters mor</span></a></div></section></aside></div></section>
 
@@ -1021,6 +1070,48 @@
     </div>
   </section>
 
+  <section class="contribution-page" id="familjebidrag" data-page="contribute">
+    <header class="contribution-header">
+      <div>
+        <nav class="breadcrumbs" aria-label="Brödsmulor"><a href="/" data-nav="home">Startsida</a><span>/</span><strong>Familjebidrag</strong></nav>
+        <p class="sec-kicker">Familjebidrag</p>
+        <h1 class="contribution-title">Din kunskap hör hemma i familjearkivet</h1>
+        <p class="contribution-lead">Dela ett minne, en rättelse, ett fotografi eller en källa. Bidraget hamnar i en privat granskningskö och blir inte synligt på webbplatsen förrän en redaktör har kontrollerat och vävt in materialet.</p>
+      </div>
+      <div class="contribution-process" aria-label="Så behandlas ett familjebidrag">
+        <div><strong>Du skickar in</strong><span>Beskriv vem eller vilken plats materialet gäller.</span></div>
+        <div><strong>Vi granskar</strong><span>Källor, integritet och kopplingar kontrolleras.</span></div>
+        <div><strong>Arkivet växer</strong><span>Godkänd information förs in på rätt person eller gård.</span></div>
+      </div>
+    </header>
+
+    <div class="contribution-layout">
+      <form class="contribution-form" id="familyContributionForm">
+        <h2>Skicka ett bidrag</h2>
+        <p class="contribution-form-intro">Du behöver inte ha ett konto. Fält märkta med * måste fyllas i.</p>
+        <div class="contribution-grid">
+          <label class="contribution-field"><span>Typ av bidrag *</span><select id="contributionType" required><option value="">Välj typ</option><option value="story">Berättelse eller minne</option><option value="correction">Rättelse eller komplettering</option><option value="person">Ny personuppgift</option><option value="place">Gård eller plats</option><option value="photo">Fotografi</option><option value="document">Dokument eller källa</option><option value="other">Annat</option></select></label>
+          <label class="contribution-field"><span>Rubrik *</span><input id="contributionTitle" type="text" required minlength="3" maxlength="180" autocomplete="off" placeholder="Kort sammanfattning"></label>
+          <div class="contribution-field full"><span class="contribution-label">Koppla till befintlig post</span><div class="contribution-entity-row"><select id="contributionEntityType" aria-label="Typ av koppling"><option value="">Ingen koppling</option><option value="person">Person</option><option value="place">Gård eller plats</option></select><input class="contribution-entity-search" id="contributionEntitySearch" type="search" list="contributionEntityOptions" autocomplete="off" disabled placeholder="Välj först person eller plats" aria-label="Sök person eller plats"><datalist id="contributionEntityOptions"></datalist><input id="contributionEntityId" type="hidden"></div><small>Sök på huvudnamn, alternativa namn, datum eller plats.</small></div>
+          <label class="contribution-field"><span>Ditt namn *</span><input id="contributionName" type="text" required minlength="2" maxlength="120" autocomplete="name"></label>
+          <label class="contribution-field"><span>Din e-post *</span><input id="contributionEmail" type="email" required maxlength="254" autocomplete="email"></label>
+          <label class="contribution-field full"><span>Berättelse eller uppgift *</span><textarea id="contributionMessageText" required minlength="10" maxlength="12000" placeholder="Berätta vad du vet. Skriv gärna namn, datum, platser och hur personerna hänger ihop."></textarea></label>
+          <label class="contribution-field full"><span>Källa eller bakgrund</span><textarea id="contributionSource" maxlength="6000" placeholder="Var kommer uppgiften ifrån? Exempelvis kyrkobok, bouppteckning, baksidan av ett fotografi eller ett eget minne."></textarea></label>
+          <label class="contribution-field full"><span>Fotografier eller dokument</span><input class="contribution-files" id="contributionFiles" type="file" multiple accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"><small>Högst fem filer, maximalt 15 MB per fil. JPG, PNG, WebP, HEIC eller PDF.</small><p class="contribution-file-summary" id="contributionFileSummary" aria-live="polite"></p></label>
+          <label class="contribution-consent full"><input id="contributionConsent" type="checkbox" required><span>Jag har rätt att dela materialet och förstår att uppgifter om levande personer granskas särskilt före publicering.</span></label>
+          <label class="contribution-honeypot" aria-hidden="true">Webbplats<input id="contributionWebsite" type="text" tabindex="-1" autocomplete="off"></label>
+        </div>
+        <div class="contribution-submit"><button class="btn" type="submit"><i data-lucide="send" aria-hidden="true"></i>Skicka till granskning</button><p class="contribution-message" id="contributionFormMessage" aria-live="polite"></p></div>
+      </form>
+
+      <aside class="contribution-aside">
+        <section><h2>Det hjälper oss mest</h2><ul><li>Fullständiga namn och ungefärliga datum</li><li>Vem eller vilken gård uppgiften gäller</li><li>Var informationen kommer ifrån</li><li>Namn på personer som syns på fotografier</li></ul></section>
+        <section class="contribution-privacy"><h2>Varsam publicering</h2><p>Kontaktuppgifter och inskickade originalfiler visas aldrig offentligt. Känsliga uppgifter om levande personer publiceras inte utan en särskild bedömning.</p></section>
+        <section><h2>Vill du hellre mejla?</h2><p>Du kan fortfarande kontakta Axel direkt via <a href="mailto:nilssonaxell21@gmail.com">nilssonaxell21@gmail.com</a>.</p></section>
+      </aside>
+    </div>
+  </section>
+
   <section class="contact-page" id="kontakt" data-page="contact">
     <div class="contact-header">
       <nav class="breadcrumbs" aria-label="Brödsmulor"><a href="/" data-nav="home">Startsida</a><span>/</span><strong>Kontakt</strong></nav>
@@ -1061,6 +1152,7 @@
     <a class="nav-link" href="/galleri/" data-nav="galleriarkiv">Galleri</a>
     <a class="nav-link" href="/kallor/" data-nav="kallarkiv">Källor</a>
     <a class="nav-link" href="/emigranter/" data-nav="emigrantarkiv">Emigranter</a>
+    <a class="nav-link" href="/familjebidrag/" data-nav="contribute">Familjebidrag</a>
     <a class="nav-link" href="/kontakt/" data-nav="contact">Kontakt</a>
     <a class="nav-link" href="/admin/">Familjearkiv</a>
   </nav>
@@ -1138,6 +1230,6 @@
 <script src="emigrants.js?v=20260904c"></script>
 <script src="supabase-config.js?v=20260903"></script>
 <script id="structuredData" type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Olof Andersson","description":"Olof Andersson gifter sig 10 februari 1765 med Anna Mårtensdotter från Träslöv Jön Nilsgård. Vigselnotisen anger honom som dräng från Dagsås, vilket visar att han kom in i gårdsmiljön genom äktenskapet.","url":"https://axels-slakt.vercel.app/personer/olof-andersson/"}</script>
-<script src="app.js?v=20260916i"></script>
+<script src="app.js?v=20260917c"></script>
 </body>
 </html>

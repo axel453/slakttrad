@@ -8,6 +8,7 @@ const root = path.resolve(__dirname, '..');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const admin = fs.readFileSync(path.join(root, 'admin/admin.js'), 'utf8');
 const shared = fs.readFileSync(path.join(root, 'shared-data.js'), 'utf8');
+const activityMigration = fs.readFileSync(path.join(root, 'supabase/migrations/010_public_activity_feed.sql'), 'utf8');
 const copy = value => JSON.parse(JSON.stringify(value));
 
 // Exercise the existing browser functions with isolated data and no live writes.
@@ -64,13 +65,15 @@ function memoryClient(tables, gate) {
     const query = {
       select(){return query;}, eq(key,value){filters.push(row=>row[key]===value);return query;},
       in(key,values){filters.push(row=>values.includes(row[key]));return query;},
-      maybeSingle(){single=true;return query;},
+      maybeSingle(){single=true;return query;}, single(){single=true;return query;},
+      insert(row){operation='insert';payload=copy(row);return query;},
       upsert(row){operation='upsert';payload=copy(row);return query;},
       update(row){operation='update';payload=copy(row);return query;},
       then(resolve,reject){return (async()=>{
         if(gate) await gate;
         const rows=db[table];
-        if(operation==='upsert') {
+        if(operation==='insert') rows.push(payload);
+        else if(operation==='upsert') {
           const current=rows.find(row=>row.id===payload.id);
           if(current)Object.assign(current,payload);else rows.push(payload);
         }else if(operation==='update') rows.filter(row=>filters.every(filter=>filter(row))).forEach(row=>Object.assign(row,payload));
@@ -94,6 +97,23 @@ function sharedContext(tables = {}, gate) {
   Object.assign(ctx.window.testAccess.state,{client:storage.client,user:{id:'editor',email:'test@example.test'},profile:{role:'editor'}});
   return {...storage,api:ctx.window.FamilyData,...ctx.window.testAccess,events,timers};
 }
+
+test('public activity feed only exposes published public archive records',()=>{
+  assert.match(activityMigration,/security definer/i);
+  assert.match(activityMigration,/person\.publish_status = 'published'/);
+  assert.match(activityMigration,/person\.visibility = 'public'/);
+  assert.match(activityMigration,/not coalesce\(person\.is_living, false\)/);
+  assert.match(activityMigration,/place\.publish_status = 'published'/);
+  assert.match(activityMigration,/place\.visibility = 'public'/);
+  assert.match(activityMigration,/revoke all on function public\.get_public_archive_activity/);
+  assert.doesNotMatch(activityMigration,/changed_by|updated_by|email/);
+});
+
+test('home activity UI is backed by the public activity RPC',()=>{
+  assert.match(shared,/rpc\('get_public_archive_activity'/);
+  assert.match(app,/function renderHomeActivity\(/);
+  assert.match(fs.readFileSync(path.join(root,'index.html'),'utf8'),/id="homeActivity"/);
+});
 
 test('restricted records disappear, local copies cannot restore them, and login restores them',()=>{
   const ctx=appContext();
@@ -345,6 +365,7 @@ test('parent removal cleans the inverse record and line without erasing other ch
       {id:'parent_unit',person_ids:['parent'],child_unit_ids:['child_unit','other_unit'],content:{}}
     ]
   });
+  storage.state.profile.role='admin';
   await storage.api.submitChange('person','child',{name:'Child',parents:[],treePlacement:{
     unitId:'child_unit',parentIds:[],parentUnitIds:[],parentUnitIdsToDisconnect:['parent_unit']
   }});
@@ -360,10 +381,33 @@ test('shared parent line remains when it still belongs to the other spouse',asyn
       {id:'parent_unit',person_ids:['parent'],child_unit_ids:['couple'],content:{}}
     ]
   });
+  storage.state.profile.role='admin';
   await storage.api.submitChange('person','child',{name:'Child',parents:[],treePlacement:{
     unitId:'couple',parentIds:[],parentUnitIds:[],parentUnitIdsToDisconnect:['parent_unit']
   }});
   assert.deepEqual(storage.db.family_units.find(row=>row.id==='parent_unit').child_unit_ids,['couple']);
+});
+
+test('editor changes are queued without changing the published archive',async()=>{
+  const storage=sharedContext({
+    people:[{id:'anna',name:'Anna',content:{name:'Anna'}}],change_requests:[]
+  });
+  storage.state.profile.role='editor';
+  const result=await storage.api.submitChange('person','anna',{name:'Anna Andersson',visibility:'public'},'update');
+  assert.equal(result.mode,'pending');
+  assert.equal(storage.db.people[0].name,'Anna');
+  assert.equal(storage.db.change_requests.length,1);
+  assert.equal(storage.db.change_requests[0].submitted_by,'editor');
+  assert.equal(storage.db.change_requests[0].status,undefined);
+});
+
+test('administrator changes can still publish directly',async()=>{
+  const storage=sharedContext({people:[{id:'anna',name:'Anna',content:{name:'Anna'}}],change_requests:[]});
+  storage.state.profile.role='admin';
+  const result=await storage.api.submitChange('person','anna',{name:'Anna Andersson',visibility:'public'},'update');
+  assert.equal(result.mode,'published');
+  assert.equal(storage.db.people[0].name,'Anna Andersson');
+  assert.equal(storage.db.change_requests.length,0);
 });
 
 test('auth callback is synchronous and schedules database work outside the auth lock',async()=>{
@@ -480,4 +524,76 @@ test('generated pages include the mobile navigation drawer and archive accordion
   assert.match(page,/width:min\(400px,calc\(100vw - 28px\)\)/);
   assert.equal((page.match(/data-mobile-mega-toggle/g)||[]).length,3);
   assert.match(page,/class="mega-column people open"/);
+});
+
+test('family contribution page is generated, indexed and linked from navigation',()=>{
+  const page=fs.readFileSync(path.join(root,'familjebidrag/index.html'),'utf8');
+  const sitemap=fs.readFileSync(path.join(root,'sitemap.xml'),'utf8');
+  assert.match(page,/<body class="page-contribute">/);
+  assert.match(page,/id="familyContributionForm"/);
+  assert.match(page,/id="contributionEntitySearch"/);
+  assert.match(page,/id="contributionFiles"[^>]*multiple/);
+  assert.match(page,/data-nav="contribute"/);
+  assert.match(sitemap,/https:\/\/axels-slakt\.vercel\.app\/familjebidrag\//);
+});
+
+test('family contribution entity search resolves the selected display label to a stable id',()=>{
+  const fields={
+    contributionEntityType:{value:'person'},
+    contributionEntitySearch:{value:'Anna Andersson · även Anna Nilsson · född 1840 · Träslöv'},
+    contributionEntityId:{value:''}
+  };
+  const ctx=vm.createContext({
+    PEOPLE:{anna_1840:{name:'Anna Andersson',aliases:['Anna Nilsson'],born:'1840',place:'Träslöv'}},
+    PLACES:[],document:{getElementById:id=>fields[id]||null},
+    personAliases:person=>person.aliases||[],placeAliases:place=>place.aliases||[],
+    normalizeSearchText:value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
+  });
+  loadFunctions(ctx,app,['contributionEntities','matchContributionEntity']);
+  const result=ctx.matchContributionEntity();
+  assert.equal(result.id,'anna_1840');
+  assert.equal(fields.contributionEntityId.value,'anna_1840');
+});
+
+test('family contribution migration keeps submissions and files private for moderation',()=>{
+  const migration=fs.readFileSync(path.join(root,'supabase/migrations/008_family_contributions.sql'),'utf8');
+  assert.match(migration,/create table if not exists public\.family_contributions/);
+  assert.match(migration,/alter table public\.family_contributions enable row level security/);
+  assert.match(migration,/status text not null default 'pending'/);
+  assert.match(migration,/'family-contributions',[\s\S]*false,[\s\S]*15728640/);
+  assert.match(migration,/editors read family contribution files/);
+  assert.doesNotMatch(migration,/public reads family contributions/i);
+});
+
+test('family contribution API and admin moderation queue are wired together',()=>{
+  const shared=fs.readFileSync(path.join(root,'shared-data.js'),'utf8');
+  const admin=fs.readFileSync(path.join(root,'admin/admin.js'),'utf8');
+  const adminPage=fs.readFileSync(path.join(root,'admin/index.html'),'utf8');
+  assert.match(shared,/async function submitFamilyContribution/);
+  assert.match(shared,/async function contributionAttachmentUrls/);
+  assert.match(shared,/async function reviewFamilyContribution/);
+  assert.match(admin,/function renderContributions/);
+  assert.match(admin,/data-review-contribution/);
+  assert.match(adminPage,/data-route="contributions"/);
+});
+
+test('editor approval migration reserves archive publishing and review for administrators',()=>{
+  const migration=fs.readFileSync(path.join(root,'supabase/migrations/009_editor_approval_workflow.sql'),'utf8');
+  assert.match(migration,/create policy "admins manage people"[\s\S]*public\.is_admin\(\)/);
+  assert.match(migration,/create policy "admins manage places"[\s\S]*public\.is_admin\(\)/);
+  assert.match(migration,/create policy "admins review changes"[\s\S]*public\.is_admin\(\)/);
+  assert.match(migration,/submitted_by = auth\.uid\(\) or public\.is_admin\(\)/);
+  assert.match(migration,/publish_status = 'draft'[\s\S]*visibility = 'private'/);
+  assert.doesNotMatch(migration,/create policy "editors manage people"/);
+});
+
+test('admin interface contains editor invitations and a detailed approval queue',()=>{
+  const edgeFunction=fs.readFileSync(path.join(root,'supabase/functions/invite-editor/index.ts'),'utf8');
+  assert.match(shared,/async function inviteEditor/);
+  assert.match(shared,/role !== 'admin'[\s\S]*change_requests/);
+  assert.match(admin,/id="inviteEditorForm"/);
+  assert.match(admin,/function changeReviewCard/);
+  assert.match(admin,/Godkänn och publicera/);
+  assert.match(edgeFunction,/inviteUserByEmail/);
+  assert.match(edgeFunction,/profile\?\.role !== "admin"/);
 });

@@ -1109,6 +1109,15 @@ function resetMetaForPage(mode){
     );
     return;
   }
+  if(mode === "contribute"){
+    setMeta(
+      "Familjebidrag - Nilsson/Bengtsson släktträd",
+      "Dela berättelser, rättelser, fotografier, dokument och källor med Nilsson/Bengtsson-släktens familjearkiv.",
+      "/familjebidrag/",
+      {"@context":"https://schema.org","@type":"WebPage","name":"Familjebidrag","url":absoluteUrl('/familjebidrag/')}
+    );
+    return;
+  }
   setMeta(
     "Nilsson/Bengtsson släktträd",
     "Ett interaktivt släktträd och familjearkiv för Nilsson/Bengtsson-släkten med personer, gårdar, platser, tidslinjer och källnära släktforskning.",
@@ -2256,10 +2265,95 @@ function initDiscovery(){
   }
   renderDiscoveries();
 }
+const CONTRIBUTION_DRAFT_KEY="family-contribution-draft-v1";
+let contributionEntityRows=[];
+function contributionEntities(type){
+  if(type==="person") return Object.entries(PEOPLE).map(([id,person])=>({
+    id,type,label:[person.name,personAliases(person)[0]?`även ${personAliases(person)[0]}`:"",person.born?`född ${person.born}`:"",person.place].filter(Boolean).join(" · "),
+    search:normalizeSearchText([person.name,...personAliases(person),...(person.formerNames||[]),person.born,person.died,person.place,id].filter(Boolean).join(" "))
+  })).sort((a,b)=>a.label.localeCompare(b.label,"sv"));
+  if(type==="place") return PLACES.map(place=>({
+    id:place.id,type,label:[place.name,placeAliases(place)[0]?`även ${placeAliases(place)[0]}`:"",place.area].filter(Boolean).join(" · "),
+    search:normalizeSearchText([place.name,...placeAliases(place),...(place.formerNames||[]),place.area,place.id].filter(Boolean).join(" "))
+  })).sort((a,b)=>a.label.localeCompare(b.label,"sv"));
+  return [];
+}
+function refreshContributionEntityOptions(){
+  const type=document.getElementById('contributionEntityType')?.value||"",input=document.getElementById('contributionEntitySearch'),list=document.getElementById('contributionEntityOptions'),hidden=document.getElementById('contributionEntityId');
+  if(!input||!list||!hidden)return;
+  contributionEntityRows=contributionEntities(type);
+  list.innerHTML=contributionEntityRows.map(row=>`<option value="${escapeHtml(row.label)}"></option>`).join("");
+  input.disabled=!type;input.placeholder=type==="person"?"Sök namn, datum eller plats":type==="place"?"Sök gård, ort eller socken":"Välj först person eller plats";
+  input.value="";hidden.value="";
+}
+function matchContributionEntity(){
+  const input=document.getElementById('contributionEntitySearch'),hidden=document.getElementById('contributionEntityId'),type=document.getElementById('contributionEntityType')?.value||"";if(!input||!hidden)return null;
+  const rows=contributionEntities(type),query=normalizeSearchText(input.value),exact=rows.find(row=>row.label===input.value)||rows.find(row=>normalizeSearchText(row.label)===query)||rows.find(row=>row.search===query);
+  hidden.value=exact?.id||"";return exact||null;
+}
+function contributionDraftFields(){return ['contributionType','contributionTitle','contributionEntityType','contributionEntitySearch','contributionEntityId','contributionName','contributionEmail','contributionMessageText','contributionSource'];}
+function saveContributionDraft(){
+  const form=document.getElementById('familyContributionForm');if(!form||form.dataset.submitted==='true')return;
+  const values=Object.fromEntries(contributionDraftFields().map(id=>[id,document.getElementById(id)?.value||""]));
+  try{sessionStorage.setItem(CONTRIBUTION_DRAFT_KEY,JSON.stringify(values));}catch{}
+}
+function restoreContributionDraft(){
+  let values;try{values=JSON.parse(sessionStorage.getItem(CONTRIBUTION_DRAFT_KEY)||"null");}catch{return;}
+  if(!values)return;
+  contributionDraftFields().forEach(id=>{const field=document.getElementById(id);if(field&&values[id]!==undefined)field.value=values[id];});
+  refreshContributionEntityOptions();
+  const search=document.getElementById('contributionEntitySearch'),hidden=document.getElementById('contributionEntityId');
+  if(search){search.value=values.contributionEntitySearch||"";hidden.value=values.contributionEntityId||"";matchContributionEntity();}
+}
+function contributionFileSummary(){
+  const input=document.getElementById('contributionFiles'),summary=document.getElementById('contributionFileSummary');if(!input||!summary)return;
+  const files=[...input.files];summary.textContent=files.length?`${files.length} ${files.length===1?'fil vald':'filer valda'} · ${files.map(file=>file.name).join(', ')}`:"";
+}
+function prefillContributionIdentity(status=window.FamilyData?.status?.()||{}){
+  if(!status.user)return;const name=document.getElementById('contributionName'),email=document.getElementById('contributionEmail');
+  if(name&&!name.value)name.value=status.profile?.display_name||"";if(email&&!email.value)email.value=status.user.email||"";
+}
+async function submitFamilyContribution(event){
+  event.preventDefault();const form=event.currentTarget,button=event.submitter||form.querySelector('[type="submit"]'),message=document.getElementById('contributionFormMessage');
+  message.classList.remove('error');
+  if(document.getElementById('contributionWebsite').value){form.reset();message.textContent='Tack! Ditt bidrag är mottaget.';return;}
+  const entityType=document.getElementById('contributionEntityType').value,entity=matchContributionEntity();
+  if(entityType&&!entity){message.textContent='Välj en befintlig person eller plats ur söklistan, eller välj Ingen koppling.';message.classList.add('error');document.getElementById('contributionEntitySearch').focus();return;}
+  const files=[...document.getElementById('contributionFiles').files];
+  if(files.length>5){message.textContent='Välj högst fem filer.';message.classList.add('error');return;}
+  if(!window.FamilyData?.submitFamilyContribution){message.textContent='Familjearkivet ansluter fortfarande. Försök igen om ett ögonblick.';message.classList.add('error');return;}
+  button.disabled=true;button.innerHTML='<span class="spinner small"></span> Skickar bidraget';message.textContent=files.length?'Laddar upp bilagor säkert...':'Sparar bidraget...';
+  try{
+    const result=await window.FamilyData.submitFamilyContribution({
+      contributionType:document.getElementById('contributionType').value,
+      entityType:entity?.type||"",entityId:entity?.id||"",
+      contributorName:document.getElementById('contributionName').value,
+      contributorEmail:document.getElementById('contributionEmail').value,
+      title:document.getElementById('contributionTitle').value,
+      message:document.getElementById('contributionMessageText').value,
+      sourceDetails:document.getElementById('contributionSource').value
+    },files);
+    form.dataset.submitted='true';form.reset();refreshContributionEntityOptions();contributionFileSummary();try{sessionStorage.removeItem(CONTRIBUTION_DRAFT_KEY);}catch{}
+    message.className='contribution-message contribution-success';message.innerHTML=`<strong>Tack, bidraget är inskickat.</strong><span>Referens ${escapeHtml(result.id.slice(0,8))}. Materialet väntar nu på granskning.</span>`;
+  }catch(error){message.textContent=error.message||'Bidraget kunde inte skickas. Försök igen.';message.classList.add('error');}
+  finally{button.disabled=false;button.innerHTML='<i data-lucide="send" aria-hidden="true"></i>Skicka till granskning';refreshPageIcons();delete form.dataset.submitted;}
+}
+function initFamilyContributions(){
+  const form=document.getElementById('familyContributionForm');if(!form||form.dataset.bound==='true')return;
+  restoreContributionDraft();prefillContributionIdentity();
+  document.getElementById('contributionEntityType').addEventListener('change',()=>{refreshContributionEntityOptions();saveContributionDraft();});
+  document.getElementById('contributionEntitySearch').addEventListener('input',()=>{matchContributionEntity();saveContributionDraft();});
+  document.getElementById('contributionEntitySearch').addEventListener('change',()=>{matchContributionEntity();saveContributionDraft();});
+  document.getElementById('contributionEntitySearch').addEventListener('blur',()=>{matchContributionEntity();saveContributionDraft();});
+  document.getElementById('contributionFiles').addEventListener('change',contributionFileSummary);
+  form.addEventListener('input',saveContributionDraft);form.addEventListener('change',saveContributionDraft);form.addEventListener('submit',submitFamilyContribution);
+  document.addEventListener('family-auth-change',event=>prefillContributionIdentity(event.detail));
+  window.addEventListener('pagehide',saveContributionDraft);form.dataset.bound='true';
+}
 function setPageMode(mode){
   if(mode !== "kartresa") stopJourneyPlayback();
   if(mode !== "berattelser") stopStoryPlayback();
-  document.body.classList.remove("page-home","page-upptack","page-personarkiv","page-slaktskap","page-kartresa","page-berattelser","page-gardarkiv","page-emigrantarkiv","page-galleriarkiv","page-kallarkiv","page-contact","page-detail");
+  document.body.classList.remove("page-home","page-upptack","page-personarkiv","page-slaktskap","page-kartresa","page-berattelser","page-gardarkiv","page-emigrantarkiv","page-galleriarkiv","page-kallarkiv","page-contribute","page-contact","page-detail");
   document.body.classList.add(`page-${mode}`);
   if(mode !== "detail") resetMetaForPage(mode);
   if(mode === "home") refreshPlaceMapLayout();
@@ -2280,14 +2374,74 @@ function currentRoute(){
   if(rawHash === "emigrantarkiv") return "/emigranter/";
   if(rawHash === "galleriarkiv") return "/galleri/";
   if(rawHash === "kallarkiv") return "/kallor/";
+  if(rawHash === "familjebidrag") return "/familjebidrag/";
   if(rawHash === "kontakt") return "/kontakt/";
   if(rawHash.startsWith("person/")) return `/personer/${rawHash.slice(7)}/`;
   if(rawHash.startsWith("plats/")) return `/gardar/${rawHash.slice(6)}/`;
   return location.pathname || "/";
 }
-const initializedFeatures = {home:false,upptack:false,branchFilters:false,archiveFilters:false,personarkiv:false,slaktskap:false,kartresa:false,berattelser:false,gardarkiv:false,emigrantarkiv:false,galleriarkiv:false,kallarkiv:false,placeMapScheduled:false,placeMapStarted:false};
+const initializedFeatures = {home:false,upptack:false,branchFilters:false,archiveFilters:false,personarkiv:false,slaktskap:false,kartresa:false,berattelser:false,gardarkiv:false,emigrantarkiv:false,galleriarkiv:false,kallarkiv:false,contribute:false,placeMapScheduled:false,placeMapStarted:false};
+let publicActivity = [];
+let publicActivitySupported = null;
+let activityExpanded = false;
+function activityDateLabel(value){
+  const date = new Date(value);
+  if(Number.isNaN(date.getTime())) return "Nyligen";
+  const days = Math.round((date.getTime() - Date.now()) / 86400000);
+  if(Math.abs(days) < 7) return new Intl.RelativeTimeFormat('sv',{numeric:'auto'}).format(days,'day');
+  return new Intl.DateTimeFormat('sv-SE',{day:'numeric',month:'short',year:date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'}).format(date);
+}
+function activityImage(row){
+  if(row.entity_type === 'person'){
+    const person = PEOPLE[row.entity_id];
+    const image = person?.photo && person.photo !== PERSON_PLACEHOLDER ? person.photo : normalizedImages(person || {},true)[0]?.src;
+    return image || "";
+  }
+  const place = PLACES.find(item=>item.id === row.entity_id);
+  return place?.coverImage || normalizedImages(place || {})[0]?.src || "";
+}
+function renderHomeActivity(){
+  const root = document.getElementById('homeActivity');
+  const more = document.getElementById('activityMore');
+  if(!root || !more) return;
+  const valid = publicActivity.filter(row=>row && ['person','place'].includes(row.entity_type) && row.entity_id && row.title);
+  if(!valid.length){
+    const message = publicActivitySupported === false
+      ? 'De senaste uppdateringarna kunde inte hämtas just nu.'
+      : publicActivitySupported === true
+        ? 'Här visas nya publicerade personer, gårdar och bilder när arkivet uppdateras.'
+        : 'Hämtar de senaste uppdateringarna …';
+    root.innerHTML = `<div class="activity-empty"><i data-lucide="${publicActivitySupported === null ? 'loader-circle' : 'history'}" aria-hidden="true"></i><span>${escapeHtml(message)}</span></div>`;
+    more.hidden = true;
+    refreshPageIcons();
+    return;
+  }
+  const shown = activityExpanded ? valid : valid.slice(0,6);
+  const kinds = {created:'Ny i arkivet',updated:'Uppdaterad',media:'Nytt bildmaterial'};
+  root.innerHTML = shown.map(row=>{
+    const path = row.entity_type === 'person' ? personPath(row.entity_id) : placePath(row.entity_id);
+    const image = activityImage(row);
+    const icon = row.activity_type === 'media' ? 'image-plus' : row.entity_type === 'person' ? 'user-round' : 'landmark';
+    const date = new Date(row.happened_at);
+    const iso = Number.isNaN(date.getTime()) ? '' : date.toISOString();
+    return `<a class="activity-card" href="${escapeHtml(path)}">
+      <span class="activity-visual ${escapeHtml(row.entity_type)}">${image ? `<img src="${escapeHtml(image)}" alt="" loading="lazy" onerror="this.remove();this.parentElement.innerHTML='<i data-lucide=\'${icon}\' aria-hidden=\'true\'></i>';refreshPageIcons()">` : `<i data-lucide="${icon}" aria-hidden="true"></i>`}</span>
+      <span class="activity-copy"><span class="activity-meta"><span class="activity-kind">${escapeHtml(kinds[row.activity_type] || 'Uppdaterad')}</span><time${iso ? ` datetime="${iso}" title="${escapeHtml(date.toLocaleString('sv-SE'))}"` : ''}>${escapeHtml(activityDateLabel(row.happened_at))}</time></span><strong class="activity-title">${escapeHtml(row.title)}</strong><span class="activity-summary">${escapeHtml(row.summary || '')}</span></span>
+    </a>`;
+  }).join('');
+  more.hidden = valid.length <= 6;
+  more.textContent = activityExpanded ? 'Visa färre' : `Visa fler (${valid.length - 6})`;
+  refreshPageIcons();
+}
+function initHomeActivity(){
+  const more = document.getElementById('activityMore');
+  if(!more || more.dataset.bound === 'true') return;
+  more.addEventListener('click',()=>{activityExpanded=!activityExpanded;renderHomeActivity();});
+  more.dataset.bound='true';
+  renderHomeActivity();
+}
 function activePageMode(){
-  return ["home","upptack","personarkiv","slaktskap","kartresa","berattelser","gardarkiv","emigrantarkiv","galleriarkiv","kallarkiv","contact","detail"].find(mode=>document.body.classList.contains(`page-${mode}`)) || "home";
+  return ["home","upptack","personarkiv","slaktskap","kartresa","berattelser","gardarkiv","emigrantarkiv","galleriarkiv","kallarkiv","contribute","contact","detail"].find(mode=>document.body.classList.contains(`page-${mode}`)) || "home";
 }
 function scheduleHomePlaceMap(){
   if(initializedFeatures.placeMapScheduled) return;
@@ -2323,6 +2477,7 @@ function ensurePageFeatures(mode){
     initTreeControls();
     initEditor();
     initPersonSearch();
+    initHomeActivity();
     initializedFeatures.home=true;
   }
   if(mode === "home"){
@@ -2368,6 +2523,10 @@ function ensurePageFeatures(mode){
   if(mode === "kallarkiv"){
     renderSourceArchive();
     initializedFeatures.kallarkiv=true;
+  }
+  if(mode === "contribute"){
+    initFamilyContributions();
+    initializedFeatures.contribute=true;
   }
 }
 function renderCurrentRoute(){
@@ -2433,6 +2592,12 @@ function renderCurrentRoute(){
     setPageMode("kallarkiv");
     ensurePageFeatures("kallarkiv");
     document.getElementById('kallarkiv')?.scrollIntoView({behavior:'auto',block:'start'});
+    return;
+  }
+  if(parts[0] === "familjebidrag" && parts.length === 1){
+    setPageMode("contribute");
+    ensurePageFeatures("contribute");
+    document.getElementById('familjebidrag')?.scrollIntoView({behavior:'auto',block:'start'});
     return;
   }
   if(parts[0] === "kontakt" && parts.length === 1){
@@ -3025,7 +3190,7 @@ function initSiteNavigation(){
     const nav = e.target.closest('[data-nav]');
     if(!nav) return;
     e.preventDefault();
-    const target = nav.dataset.nav === "upptack" ? "/upptack/" : nav.dataset.nav === "personarkiv" ? "/personarkiv/" : nav.dataset.nav === "slaktskap" ? "/slaktskap/" : nav.dataset.nav === "kartresa" ? "/kartresa/" : nav.dataset.nav === "berattelser" ? "/berattelser/" : nav.dataset.nav === "gardarkiv" ? "/gardar/" : nav.dataset.nav === "galleriarkiv" ? "/galleri/" : nav.dataset.nav === "kallarkiv" ? "/kallor/" : nav.dataset.nav === "emigrantarkiv" ? "/emigranter/" : nav.dataset.nav === "contact" ? "/kontakt/" : "/";
+    const target = nav.dataset.nav === "upptack" ? "/upptack/" : nav.dataset.nav === "personarkiv" ? "/personarkiv/" : nav.dataset.nav === "slaktskap" ? "/slaktskap/" : nav.dataset.nav === "kartresa" ? "/kartresa/" : nav.dataset.nav === "berattelser" ? "/berattelser/" : nav.dataset.nav === "gardarkiv" ? "/gardar/" : nav.dataset.nav === "galleriarkiv" ? "/galleri/" : nav.dataset.nav === "kallarkiv" ? "/kallor/" : nav.dataset.nav === "emigrantarkiv" ? "/emigranter/" : nav.dataset.nav === "contribute" ? "/familjebidrag/" : nav.dataset.nav === "contact" ? "/kontakt/" : "/";
     closePanel();
     navigatePath(target);
   });
@@ -3086,7 +3251,7 @@ function updateActiveNav(){
   const route = currentRoute();
   document.querySelectorAll('[data-nav]').forEach(link=>{
     const key = link.dataset.nav;
-    const active = (key === "home" && route === "/") || (key === "upptack" && route.startsWith("/upptack")) || (key === "personarkiv" && route.startsWith("/personarkiv")) || (key === "slaktskap" && route.startsWith("/slaktskap")) || (key === "kartresa" && route.startsWith("/kartresa")) || (key === "berattelser" && route.startsWith("/berattelser")) || (key === "gardarkiv" && route.startsWith("/gardar")) || (key === "galleriarkiv" && route.startsWith("/galleri")) || (key === "kallarkiv" && route.startsWith("/kallor")) || (key === "emigrantarkiv" && route.startsWith("/emigranter")) || (key === "contact" && route.startsWith("/kontakt"));
+    const active = (key === "home" && route === "/") || (key === "upptack" && route.startsWith("/upptack")) || (key === "personarkiv" && route.startsWith("/personarkiv")) || (key === "slaktskap" && route.startsWith("/slaktskap")) || (key === "kartresa" && route.startsWith("/kartresa")) || (key === "berattelser" && route.startsWith("/berattelser")) || (key === "gardarkiv" && route.startsWith("/gardar")) || (key === "galleriarkiv" && route.startsWith("/galleri")) || (key === "kallarkiv" && route.startsWith("/kallor")) || (key === "emigrantarkiv" && route.startsWith("/emigranter")) || (key === "contribute" && route.startsWith("/familjebidrag")) || (key === "contact" && route.startsWith("/kontakt"));
     link.classList.toggle('active', active);
   });
 }
@@ -3673,6 +3838,8 @@ function applySharedSnapshot(snapshot){
   const previousPeopleIds = new Set(Object.keys(PEOPLE));
   const previousPlaceIds = new Set(PLACES.map(place=>place.id));
   snapshot = cloneRecord(snapshot);
+  publicActivity = Array.isArray(snapshot.activity) ? snapshot.activity : [];
+  publicActivitySupported = snapshot.activitySupported !== false;
   resetSharedView();
   const sharedPeopleIds = new Set([...Object.keys(snapshot.people || {}),...(snapshot.deleted?.people || [])]);
   const sharedPlaceIds = new Set([...(snapshot.places || []).map(place=>place.id),...(snapshot.deleted?.places || [])]);
@@ -3739,6 +3906,7 @@ function applySharedSnapshot(snapshot){
   if(mode === "home"){
     refreshEditorSelects();
     renderTree({preserveView:true});
+    renderHomeActivity();
     renderPlaceList();
     refreshSelectedPlace();
     const search = document.getElementById('personSearch');
@@ -4435,9 +4603,14 @@ function initFamilyAccount(){
   });
   document.addEventListener('family-data-status',event=>{
     const badge = document.getElementById('familyDataBadge');
-    if(!badge) return;
-    badge.textContent = event.detail.message;
-    badge.dataset.mode = event.detail.mode;
+    if(badge){
+      badge.textContent = event.detail.message;
+      badge.dataset.mode = event.detail.mode;
+    }
+    if(['local','error'].includes(event.detail.mode) && publicActivitySupported === null){
+      publicActivitySupported=false;
+      renderHomeActivity();
+    }
   });
   document.addEventListener('family-data-ready',event=>applySharedSnapshot(event.detail));
 }
@@ -4446,7 +4619,7 @@ function scheduleSharedArchive(){
   const load=async()=>{
     try{
       await loadExternalScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
-      await loadExternalScript(appAssetUrl("shared-data.js?v=20260914a"));
+      await loadExternalScript(appAssetUrl("shared-data.js?v=20260917c"));
     }catch(error){
       document.dispatchEvent(new CustomEvent('family-data-status',{detail:{mode:'error',message:'Kunde inte ansluta familjearkivet',error}}));
     }

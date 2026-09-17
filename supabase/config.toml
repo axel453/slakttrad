@@ -1,0 +1,2 @@
+[functions.invite-editor]
+verify_jwt = false

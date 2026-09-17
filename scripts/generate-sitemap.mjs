@@ -384,6 +384,12 @@ function contactPage(){
   return setHead(template,{title,description,path:"/kontakt/",jsonLd:{"@context":"https://schema.org","@type":"ContactPage","name":"Kontakt",description,"url":`${SITE_URL}/kontakt/`}})
     .replace('<body class="page-home">','<body class="page-contact">');
 }
+function contributionPage(){
+  const title = "Familjebidrag - Nilsson/Bengtsson släktträd";
+  const description = "Dela berättelser, rättelser, fotografier, dokument och källor med Nilsson/Bengtsson-släktens familjearkiv.";
+  return setHead(template,{title,description,path:"/familjebidrag/",jsonLd:{"@context":"https://schema.org","@type":"WebPage","name":"Familjebidrag","description":description,"url":`${SITE_URL}/familjebidrag/`}})
+    .replace('<body class="page-home">','<body class="page-contribute">');
+}
 function writePage(path, html){
   const file = new URL(path.replace(/^\//, ""), ROOT);
   fs.mkdirSync(new URL("./", file), {recursive:true});
@@ -391,7 +397,7 @@ function writePage(path, html){
 }
 
 const emigrantPersonPaths=Object.entries(EMIGRANT_BRANCHES).flatMap(([branchId,branch])=>Object.keys(branch.people||{}).map(personId=>emigrantPersonUrl(branchId,personId)));
-const paths = ["/","/upptack/","/personarkiv/","/slaktskap/","/kartresa/","/berattelser/","/gardar/","/galleri/","/kallor/","/emigranter/","/kontakt/",...Object.keys(PEOPLE).map(personUrl),...PLACES.map(placeUrl),...Object.keys(EMIGRANT_BRANCHES).map(emigrantUrl),...emigrantPersonPaths];
+const paths = ["/","/upptack/","/personarkiv/","/slaktskap/","/kartresa/","/berattelser/","/gardar/","/galleri/","/kallor/","/emigranter/","/familjebidrag/","/kontakt/",...Object.keys(PEOPLE).map(personUrl),...PLACES.map(placeUrl),...Object.keys(EMIGRANT_BRANCHES).map(emigrantUrl),...emigrantPersonPaths];
 writePage("upptack/index.html", discoveryPage());
 writePage("personarkiv/index.html", archivePage("personarkiv"));
 writePage("slaktskap/index.html", relationshipPage());
@@ -401,6 +407,7 @@ writePage("gardar/index.html", archivePage("gardarkiv"));
 writePage("galleri/index.html", galleryArchivePage());
 writePage("kallor/index.html", sourceArchivePage());
 writePage("emigranter/index.html", emigrantArchivePage());
+writePage("familjebidrag/index.html", contributionPage());
 writePage("kontakt/index.html", contactPage());
 Object.keys(PEOPLE).forEach(id=>{
   const person = PEOPLE[id];

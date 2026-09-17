@@ -6,9 +6,9 @@
   const fallbackPeople = typeof PEOPLE === 'undefined' ? {} : JSON.parse(JSON.stringify(PEOPLE));
   const fallbackPlaces = typeof PLACES === 'undefined' ? [] : JSON.parse(JSON.stringify(PLACES));
   const fallbackUnits = typeof UNITS === 'undefined' ? [] : JSON.parse(JSON.stringify(UNITS));
-  const state = {people:fallbackPeople,places:fallbackPlaces,units:fallbackUnits,overview:{changes:[],revisions:[],profiles:[]},status:null,ready:false};
+  const state = {people:fallbackPeople,places:fallbackPlaces,units:fallbackUnits,overview:{changes:[],revisions:[],profiles:[],contributions:[],contributionsSupported:true},status:null,ready:false};
   const labels = {contributor:'Bidragsgivare',editor:'Redaktör',admin:'Administratör',mother:'Bengtsson-ledet',father:'Nilsson-ledet',shared:'Gemensamt'};
-  const routeTitles = {dashboard:'Översikt',people:'Personer',places:'Gårdar och platser',changes:'Ändringar',members:'Användare'};
+  const routeTitles = {dashboard:'Översikt',people:'Personer',places:'Gårdar och platser',contributions:'Familjebidrag',changes:'Granskning',members:'Användare'};
   const draftPrefix = 'family-admin-form-draft-v1:';
   const restoredDrafts = new Set();
   let draftTimer = 0;
@@ -25,7 +25,9 @@
     return `${label} är publicerad för alla.`;
   }
   function role(){ return state.status?.profile?.role || 'contributor'; }
-  function canReview(){ return ['editor','admin'].includes(role()); }
+  function canEdit(){ return ['editor','admin'].includes(role()); }
+  function canReview(){ return role()==='admin'; }
+  function canModerateContributions(){ return ['editor','admin'].includes(role()); }
   function canManageUsers(){ return role()==='admin'; }
   function isFile(){ return location.protocol==='file:'; }
   function adminUrl(path=''){
@@ -141,22 +143,22 @@
   }
   function galleryEditor(type,id,record,isNew){
     const items=images(imageText(record.images));
-    const uploadAllowed=!isNew&&canReview();
-    const uploadCopy=isNew?'Spara posten först. Därefter kan du ladda upp bilder.':uploadAllowed?'Välj en eller flera bilder i JPG, PNG eller WebP, högst 15 MB per bild. Bilderna blir offentliga när posten sparas.':'Du kan lägga till bildlänkar. En redaktör hanterar filuppladdning och publicering.';
+    const uploadAllowed=!isNew&&canEdit();
+    const uploadCopy=isNew?'Spara posten först. Därefter kan du ladda upp bilder.':uploadAllowed?(canReview()?'Välj en eller flera bilder i JPG, PNG eller WebP, högst 15 MB per bild. Bilderna blir offentliga när posten sparas.':'Välj en eller flera bilder. De publiceras först när en administratör godkänner ändringen.'):'Du kan lägga till bildlänkar. En redaktör hanterar filuppladdning och publicering.';
     const fallback=type==='person'?'person':'place';
     return `<div class="gallery-manager" data-gallery-manager data-entity-type="${type}" data-entity-id="${esc(id)}"><div class="gallery-admin-grid" data-gallery-preview>${galleryPreview(items,type,record.coverImage||'')}</div><div class="gallery-upload-card"><div><strong>Ladda upp bilder</strong><p>${esc(uploadCopy)}</p></div><div class="gallery-upload-fields"><label class="field"><span>Typ av material</span><select data-gallery-upload-category${uploadAllowed?'':' disabled'}>${imageCategoryOptions('',fallback)}</select><small class="field-help">Välj exempelvis personporträtt eller dokument före uppladdning.</small></label><label class="field"><span>Bildfiler</span><input type="file" accept="image/jpeg,image/png,image/webp" data-gallery-file multiple${uploadAllowed?'':' disabled'}><small class="field-help" data-gallery-file-summary>Inga bilder valda</small></label><label class="field"><span>Gemensam bildtext (valfri)</span><input type="text" data-gallery-upload-caption placeholder="Personer, plats och ungefärligt år"${uploadAllowed?'':' disabled'}></label>${imagePersonTagEditor([],{disabled:!uploadAllowed})}<button class="secondary-button" type="button" data-gallery-upload${uploadAllowed?'':' disabled'}>${icon('upload')} Ladda upp bilder</button></div><p class="gallery-upload-state" data-gallery-upload-state aria-live="polite"></p></div><details class="gallery-link-entry"><summary>Lägg till eller kontrollera bildadress</summary><label class="field"><span>En bild per rad</span><textarea id="fImages" data-gallery-source placeholder="https://…/bild.jpg | Bildtext | person">${esc(imageText(record.images))}</textarea><small class="field-help">Format: bildadress | bildtext | kategori | tags:person-id. Taggar hanteras enklast ovanför.</small></label></details></div>`;
   }
   function coverImageEditor(id,record,isNew){
     const cover=record.coverImage||'';
-    const uploadAllowed=!isNew&&canReview();
-    const help=isNew?'Spara platsen först. Därefter kan du ladda upp en omslagsbild.':uploadAllowed?'Välj gärna en liggande bild. Den läggs även automatiskt i platsens galleri.':'En redaktör behöver ladda upp och publicera omslagsbilden.';
+    const uploadAllowed=!isNew&&canEdit();
+    const help=isNew?'Spara platsen först. Därefter kan du ladda upp en omslagsbild.':uploadAllowed?(canReview()?'Välj gärna en liggande bild. Den läggs även automatiskt i platsens galleri.':'Välj gärna en liggande bild. Den publiceras efter administratörens godkännande.'):'En redaktör behöver ladda upp och publicera omslagsbilden.';
     return `<div class="cover-image-manager" data-cover-manager data-place-id="${esc(id)}"><div class="cover-image-preview${cover?' has-image':''}" data-cover-preview>${cover?`<img src="${esc(cover)}" alt="Förhandsvisning av omslagsbild">`:icon('image')}</div><div class="cover-image-controls"><strong>Omslagsbild</strong><p>${esc(help)}</p><div class="cover-image-actions"><label class="secondary-button${uploadAllowed?'':' disabled'}">${icon('image-plus')} Välj bild<input type="file" accept="image/jpeg,image/png,image/webp" data-cover-file${uploadAllowed?'':' disabled'} hidden></label><button class="primary-button" type="button" data-cover-upload${uploadAllowed?'':' disabled'}>${icon('upload')} Ladda upp</button><button class="text-button cover-remove" type="button" data-cover-remove${cover?'':' hidden'}>Ta bort omslagsbild</button></div><span class="cover-upload-state" data-cover-state aria-live="polite"></span><details class="gallery-link-entry cover-link-entry"><summary>Använd en befintlig bildadress</summary><label class="field"><span>Bildadress</span><input id="fCoverImage" type="text" value="${esc(cover)}" data-cover-url placeholder="https://…/gard.jpg"></label></details></div></div>`;
   }
   function profileImageEditor(id,record,isNew){
-    const uploadAllowed=!isNew&&canReview();
+    const uploadAllowed=!isNew&&canEdit();
     const photo=record.photo||'/assets/person-placeholder.svg';
     const crop=profileCrop(record);
-    const help=isNew?'Spara personen först. Därefter kan du ladda upp profilbilden.':uploadAllowed?'JPG, PNG eller WebP, högst 15 MB. Bilden läggs även i personens galleri.':'En redaktör behöver ladda upp och publicera profilbilden.';
+    const help=isNew?'Spara personen först. Därefter kan du ladda upp profilbilden.':uploadAllowed?(canReview()?'JPG, PNG eller WebP, högst 15 MB. Bilden läggs även i personens galleri.':'JPG, PNG eller WebP, högst 15 MB. Bilden publiceras efter administratörens godkännande.'):'En redaktör behöver ladda upp och publicera profilbilden.';
     return `<div class="profile-image-manager" data-profile-manager data-person-id="${esc(id)}"><div class="profile-image-preview" data-profile-crop-preview style="${profileCropStyle(record)}"><img src="${esc(photo)}" alt="Förhandsvisning av profilbild" data-profile-preview></div><div class="profile-image-controls"><strong>Profilbild</strong><p>${esc(help)}</p><div class="profile-image-actions"><label class="secondary-button${uploadAllowed?'':' disabled'}">${icon('image-plus')} Välj bild<input type="file" accept="image/jpeg,image/png,image/webp" data-profile-file${uploadAllowed?'':' disabled'} hidden></label><button class="primary-button" type="button" data-profile-upload${uploadAllowed?'':' disabled'}>${icon('upload')} Ladda upp</button>${record.photo?`<button class="text-button profile-remove" type="button" data-profile-remove>Ta bort profilbild</button>`:''}</div><span class="profile-upload-state" data-profile-state aria-live="polite"></span><div class="profile-crop-controls"><div class="profile-crop-heading"><strong>Anpassa utsnitt</strong><button class="text-button" type="button" data-profile-crop-reset>Återställ</button></div><label><span>Zoom</span><input id="fPhotoZoom" type="range" min="1" max="3" step="0.05" value="${crop.zoom}" data-profile-crop><output data-profile-crop-output="zoom">${crop.zoom.toFixed(2)}×</output></label><label><span>Flytta i sidled</span><input id="fPhotoX" type="range" min="0" max="100" step="1" value="${crop.x}" data-profile-crop><output data-profile-crop-output="x">${Math.round(crop.x)}%</output></label><label><span>Flytta upp/ned</span><input id="fPhotoY" type="range" min="0" max="100" step="1" value="${crop.y}" data-profile-crop><output data-profile-crop-output="y">${Math.round(crop.y)}%</output></label><small>Justeringen ändrar bara hur bilden beskärs. Originalbilden finns kvar.</small></div><details class="gallery-link-entry profile-link-entry"><summary>Använd en befintlig bildadress</summary><label class="field"><span>Bildadress</span><input id="fPhoto" type="text" value="${esc(record.photo||'')}" data-profile-url placeholder="https://…/portratt.jpg"></label></details></div></div>`;
   }
   function refreshGalleryManager(manager){
@@ -306,6 +308,7 @@
     const parts=raw.replace(/^\/+|\/+$/g,'').split('/').filter(Boolean);
     if(parts[0]==='personer') return {name:'people',id:parts[1]||null};
     if(parts[0]==='gardar') return {name:'places',id:parts[1]||null};
+    if(parts[0]==='familjebidrag') return {name:'contributions'};
     if(parts[0]==='andringar') return {name:'changes'};
     if(parts[0]==='anvandare') return {name:'members'};
     return {name:'dashboard'};
@@ -320,7 +323,7 @@
     input.addEventListener('keyup',update);
   }
   function navigate(name,id){
-    const base={dashboard:'',people:'personer',places:'gardar',changes:'andringar',members:'anvandare'}[name]||'';
+    const base={dashboard:'',people:'personer',places:'gardar',contributions:'familjebidrag',changes:'andringar',members:'anvandare'}[name]||'';
     const url=adminUrl([base,id].filter(Boolean).join('/'));
     if(isFile()) location.hash=url.slice(1); else history.pushState({},'',url);
     renderRoute();
@@ -357,7 +360,7 @@
       saveActiveEditorDraft();
       ui.content.innerHTML='';
       state.people=clone(fallbackPeople);state.places=clone(fallbackPlaces);state.units=clone(fallbackUnits);
-      state.overview={changes:[],revisions:[],profiles:[]};state.ready=false;
+      state.overview={changes:[],revisions:[],profiles:[],contributions:[],contributionsSupported:true};state.ready=false;
     }
     state.status=status;
     const signedIn=!!status?.user;
@@ -384,11 +387,12 @@
 
   function renderDashboard(){
     const pending=state.overview.changes.filter(item=>item.status==='pending');
+    const pendingContributions=(state.overview.contributions||[]).filter(item=>['pending','reviewing'].includes(item.status));
     const actions=`<button class="primary-button" data-create="person">${icon('user-plus')} Ny person</button><button class="secondary-button" data-create="place">${icon('map-pin-plus')} Ny plats</button>`;
     ui.content.innerHTML=heading('Översikt','En samlad arbetsyta för familjens personer, gårdar och pågående ändringar.',actions)+
-      `<div class="stats-grid">${stat('Personer',Object.keys(state.people).length,'i familjearkivet')}${stat('Gårdar och platser',state.places.length,'registrerade platser')}${stat('Väntar på granskning',pending.length,canReview()?'för redaktionellt beslut':'av dina ändringar')}${stat('Din roll',labels[role()]||role(),'styr vad du kan publicera')}</div>
+      `<div class="stats-grid">${stat('Personer',Object.keys(state.people).length,'i familjearkivet')}${stat('Gårdar och platser',state.places.length,'registrerade platser')}${stat('Familjebidrag',pendingContributions.length,canModerateContributions()?'väntar eller granskas':'av dina inskickade bidrag')}${stat('Ändringsförslag',pending.length,canReview()?'väntar på ditt beslut':'av dina ändringar')}</div>
       <div class="dashboard-grid"><section class="panel-card"><div class="panel-head"><h2>Senaste ändringar</h2><button class="row-action" data-go="changes">Visa alla</button></div><div class="panel-body activity-list">${state.overview.changes.slice(0,7).map(row=>activity(row,canReview())).join('')||'<div class="empty-state">Inga ändringar finns ännu.</div>'}</div></section>
-      <section class="panel-card"><div class="panel-head"><h2>Arbeta vidare</h2></div><div class="panel-body"><div class="activity-list"><button class="secondary-button" data-go="people">${icon('search')} Sök och redigera person</button><button class="secondary-button" data-go="places">${icon('landmark')} Hantera gårdar</button><a class="secondary-button" href="/" style="text-decoration:none">${icon('external-link')} Granska publika sidan</a></div></div></section></div>`;
+      <section class="panel-card"><div class="panel-head"><h2>Arbeta vidare</h2></div><div class="panel-body"><div class="activity-list"><button class="secondary-button" data-go="contributions">${icon('inbox')} Granska familjebidrag</button><button class="secondary-button" data-go="people">${icon('search')} Sök och redigera person</button><button class="secondary-button" data-go="places">${icon('landmark')} Hantera gårdar</button><a class="secondary-button" href="/" style="text-decoration:none">${icon('external-link')} Granska publika sidan</a></div></div></section></div>`;
   }
 
   function renderPeople(){
@@ -524,7 +528,7 @@
       <section class="editor-section"><h2>Relationer</h2><p>Sök på namn, sekundärt namn, födelseår eller plats. Relationerna sparas med personernas interna ID och påverkas därför inte av namnändringar. När du lägger till ett barn eller syskon kopplas relationen automatiskt åt båda håll.</p><div class="form-grid"><label class="field"><span>Förälder 1</span><select id="fParent1" data-person-picker>${personOptions(p.parents?.[0])}</select></label><label class="field"><span>Förälder 2</span><select id="fParent2" data-person-picker>${personOptions(p.parents?.[1])}</select></label><label class="field full"><span>Make eller maka</span><select id="fPartner" data-person-picker>${personOptions(p.partner||'')}</select></label><label class="field"><span>${isNew?'Befintligt barn':'Lägg till barn'}</span><select id="fChild" data-person-picker>${personOptions()}</select><small class="field-help">${p.children?.length?`${p.children.length} barn finns redan kopplade. `:''}Personen placeras som förälder ovanför barnets familjekort.</small></label><label class="field"><span>${isNew?'Befintligt syskon':'Lägg till syskon'}</span><select id="fSibling" data-person-picker>${personOptions()}</select><small class="field-help">${p.siblings?.length?`${p.siblings.length} syskon finns redan kopplade. `:''}Personen placeras bredvid syskonet och ärver dess kända föräldragren.</small></label></div></section>
       <section class="editor-section"><h2>Berättelse och källor</h2><p>En uppgift per rad. Datum i livslinjen skrivs som datum: notering.</p><div class="form-grid">${field('Livshistoria','fStory',(p.story||[]).join('\n'),true,'textarea')}${field('Livslinje','fTimeline',pairText(p.timeline),true,'textarea')}${field('Fakta','fFacts',pairText(p.facts),true,'textarea')}${field('Källor','fSources',(p.sources||[]).map(x=>typeof x==='string'?x:x.text||x.citation||'').filter(Boolean).join('\n'),true,'textarea')}${field('Osäkerheter och öppna spår','fUncertainties',(p.uncertainties||[]).join('\n'),true,'textarea')}</div></section>
       <section class="editor-section"><h2>Bilder</h2><p>Välj personens profilbild och samla porträtt, familjefoton och dokumentbilder i galleriet.</p>${profileImageEditor(id,p,isNew)}${galleryEditor('person',id,p,isNew)}</section></div>
-      <aside class="editor-side"><div class="save-card"><h3>Spara</h3><p class="save-note">${canReview()?'Ändringen publiceras direkt och registreras i historiken.':'Ändringen skickas till en redaktör för granskning innan den publiceras.'} Utkastet sparas automatiskt i den här fliken medan du arbetar.</p><button class="primary-button" type="submit">${canReview()?'Publicera ändring':'Skicka för granskning'}</button></div>${!isNew?`<div class="save-card"><h3>Publik sida</h3><a class="secondary-button" href="${esc(publicUrl('person',p))}">${icon('external-link')} Öppna personsida</a></div><div class="save-card danger-zone"><h3>Ta bort person</h3><p class="save-note">${canReview()?'Personen tas bort från webbplatsen och alla familjekopplingar städas.':'En begäran skickas till en redaktör för godkännande.'}</p><button class="danger-button" type="button" data-delete-entity="person" data-entity-id="${esc(id)}" data-entity-name="${esc(p.name)}">${icon('trash-2')} Ta bort person</button></div>`:''}</aside></form></div>`;
+      <aside class="editor-side"><div class="save-card"><h3>Spara</h3><p class="save-note">${canReview()?'Ändringen publiceras direkt och registreras i historiken.':'Ändringen skickas till administratören för godkännande innan den publiceras.'} Utkastet sparas automatiskt i den här fliken medan du arbetar.</p><button class="primary-button" type="submit">${canReview()?'Publicera ändring':'Skicka för godkännande'}</button></div>${!isNew?`<div class="save-card"><h3>Publik sida</h3><a class="secondary-button" href="${esc(publicUrl('person',p))}">${icon('external-link')} Öppna personsida</a></div><div class="save-card danger-zone"><h3>Ta bort person</h3><p class="save-note">${canReview()?'Personen tas bort från webbplatsen och alla familjekopplingar städas.':'En begäran skickas till administratören för godkännande.'}</p><button class="danger-button" type="button" data-delete-entity="person" data-entity-id="${esc(id)}" data-entity-name="${esc(p.name)}">${icon('trash-2')} Ta bort person</button></div>`:''}</aside></form></div>`;
     const form=document.getElementById('personForm');
     restoreEditorDraft(form,'person',id);
     refreshRestoredMedia(form);
@@ -553,7 +557,7 @@
       <section class="editor-section"><h2>Grunduppgifter</h2><p>Huvudnamnet används i rubriker, register och länkar. Tidigare huvudnamn bevaras automatiskt.</p><div class="form-grid">${field('Huvudnamn','fName',p.name)}${field('Område','fArea',p.area||'')}${field('Latitud','fLat',p.lat??'',false,'text')}${field('Longitud','fLng',p.lng??'',false,'text')}${field('Sekundära namn','fAliases',aliasText(p),true,'textarea','Ett namn per rad, exempelvis äldre stavning eller annan gårdsbeteckning.')}<label class="field full"><span>Synlighet</span><select id="fVisibility"><option value="public"${p.visibility==='public'?' selected':''}>Offentlig</option><option value="family"${p.visibility==='family'?' selected':''}>Endast inloggad familj</option><option value="private"${p.visibility==='private'?' selected':''}>Privat för redaktionen</option></select></label></div></section>
       <section class="editor-section"><h2>Platsens historia</h2><p>Sammanfatta platsen först och bygg därefter ut berättelse och tidslinje.</p><div class="form-grid">${field('Kort sammanfattning','fNote',p.note||'',true,'textarea')}${field('Historia','fStory',(p.story||[]).join('\n'),true,'textarea')}${field('Tidslinje','fTimeline',pairText(p.timeline),true,'textarea')}${field('Källor','fSources',(p.sources||[]).map(x=>typeof x==='string'?x:x.text||x.citation||'').filter(Boolean).join('\n'),true,'textarea')}${field('Osäkerheter och öppna spår','fUncertainties',(p.uncertainties||[]).join('\n'),true,'textarea')}</div></section>
       <section class="editor-section"><h2>Bilder och sidhuvud</h2><p>Samla gårdsbilder, kartor och dokument med tydliga bildtexter. En liggande galleribild kan användas som platsens omslag.</p>${coverImageEditor(id,p,isNew)}${galleryEditor('place',id,p,isNew)}</section></div>
-      <aside class="editor-side"><div class="save-card"><h3>Spara</h3><p class="save-note">${canReview()?'Platskortet publiceras direkt.':'Platskortet skickas för granskning.'} Utkastet sparas automatiskt i den här fliken medan du arbetar.</p><button class="primary-button" type="submit">${canReview()?'Publicera ändring':'Skicka för granskning'}</button></div>${!isNew?`<div class="save-card"><h3>Publik sida</h3><a class="secondary-button" href="${esc(publicUrl('place',p))}">${icon('external-link')} Öppna platssida</a></div><div class="save-card danger-zone"><h3>Ta bort plats</h3><p class="save-note">${canReview()?'Platsen tas bort från webbplatsen. Personernas historiska fritext bevaras.':'En begäran skickas till en redaktör för godkännande.'}</p><button class="danger-button" type="button" data-delete-entity="place" data-entity-id="${esc(id)}" data-entity-name="${esc(p.name)}">${icon('trash-2')} Ta bort plats</button></div>`:''}</aside></form></div>`;
+      <aside class="editor-side"><div class="save-card"><h3>Spara</h3><p class="save-note">${canReview()?'Platskortet publiceras direkt.':'Platskortet skickas till administratören för godkännande.'} Utkastet sparas automatiskt i den här fliken medan du arbetar.</p><button class="primary-button" type="submit">${canReview()?'Publicera ändring':'Skicka för godkännande'}</button></div>${!isNew?`<div class="save-card"><h3>Publik sida</h3><a class="secondary-button" href="${esc(publicUrl('place',p))}">${icon('external-link')} Öppna platssida</a></div><div class="save-card danger-zone"><h3>Ta bort plats</h3><p class="save-note">${canReview()?'Platsen tas bort från webbplatsen. Personernas historiska fritext bevaras.':'En begäran skickas till administratören för godkännande.'}</p><button class="danger-button" type="button" data-delete-entity="place" data-entity-id="${esc(id)}" data-entity-name="${esc(p.name)}">${icon('trash-2')} Ta bort plats</button></div>`:''}</aside></form></div>`;
     const form=document.getElementById('placeForm');
     restoreEditorDraft(form,'place',id);
     refreshRestoredMedia(form);
@@ -567,34 +571,103 @@
   }
   function val(id){return document.getElementById(id)?.value.trim()||'';}
 
+  const contributionTypeLabels={story:'Berättelse eller minne',correction:'Rättelse eller komplettering',person:'Ny personuppgift',place:'Gård eller plats',photo:'Fotografi',document:'Dokument eller källa',other:'Annat'};
+  const contributionStatusLabels={pending:'Väntar',reviewing:'Granskas',incorporated:'Infört i arkivet',rejected:'Avslaget'};
+  function contributionEntity(row){
+    if(row.entity_type==='person'&&state.people[row.entity_id])return{label:state.people[row.entity_id].name,url:adminUrl(`personer/${row.entity_id}`)};
+    if(row.entity_type==='place'){
+      const place=state.places.find(item=>item.id===row.entity_id);if(place)return{label:place.name,url:adminUrl(`gardar/${place.id}`)};
+    }
+    return null;
+  }
+  function contributionCard(row){
+    const entity=contributionEntity(row),statusClass=row.status==='incorporated'?'green':row.status==='rejected'?'red':'amber',files=row.attachment_paths||[];
+    const actions=canModerateContributions()?`<div class="contribution-review-actions">${row.status!=='reviewing'?`<button class="secondary-button" data-review-contribution="reviewing" data-contribution-id="${esc(row.id)}">Påbörja granskning</button>`:''}${row.status!=='incorporated'?`<button class="primary-button" data-review-contribution="incorporated" data-contribution-id="${esc(row.id)}">Markera som infört</button>`:''}${row.status!=='rejected'?`<button class="danger-button" data-review-contribution="rejected" data-contribution-id="${esc(row.id)}">Avslå</button>`:''}</div>`:'';
+    return `<article class="contribution-card" data-contribution-search="${esc(normalizeSearch([row.title,row.message,row.source_details,row.contributor_name,row.contributor_email,contributionTypeLabels[row.contribution_type],entity?.label].join(' ')))}" data-contribution-status="${esc(row.status)}"><header><div><span class="contribution-kind">${esc(contributionTypeLabels[row.contribution_type]||'Familjebidrag')}</span><h2>${esc(row.title)}</h2></div><span class="badge ${statusClass}">${esc(contributionStatusLabels[row.status]||row.status)}</span></header><div class="contribution-meta"><span>${icon('user-round')} ${esc(row.contributor_name)}</span><a href="mailto:${esc(row.contributor_email)}">${icon('mail')} ${esc(row.contributor_email)}</a><time>${icon('calendar-days')} ${new Date(row.created_at).toLocaleDateString('sv-SE')}</time>${entity?`<a href="${esc(entity.url)}">${icon(row.entity_type==='place'?'landmark':'user-round')} ${esc(entity.label)}</a>`:''}</div><p class="contribution-body">${esc(row.message)}</p>${row.source_details?`<div class="contribution-source"><strong>Källa eller bakgrund</strong><p>${esc(row.source_details)}</p></div>`:''}${row.review_note?`<div class="contribution-review-note"><strong>Redaktionens notering</strong><p>${esc(row.review_note)}</p></div>`:''}${files.length?`<div class="contribution-attachments" data-contribution-attachments="${esc(row.id)}"><button class="secondary-button" data-load-contribution-files data-paths="${esc(JSON.stringify(files))}">${icon('paperclip')} Visa ${files.length} ${files.length===1?'bilaga':'bilagor'}</button></div>`:''}${actions}</article>`;
+  }
+  function filterContributionCards(){
+    const query=normalizeSearch(document.getElementById('contributionSearch')?.value||''),status=document.getElementById('contributionStatus')?.value||'';
+    document.querySelectorAll('.contribution-card').forEach(card=>card.hidden=!((!query||card.dataset.contributionSearch.includes(query))&&(!status||card.dataset.contributionStatus===status)));
+  }
+  function renderContributions(){
+    if(state.overview.contributionsSupported===false){
+      ui.content.innerHTML=heading('Familjebidrag','Ta emot berättelser, rättelser, källor och material från släkten.')+`<section class="panel-card"><div class="empty-state">${icon('database-zap')}<p>Familjebidrag är förberett i webbappen men behöver aktiveras i Supabase med migration <strong>008_family_contributions.sql</strong>.</p></div></section>`;return;
+    }
+    const rows=state.overview.contributions||[];
+    ui.content.innerHTML=heading('Familjebidrag',canModerateContributions()?'Granska inskickade minnen, rättelser, källor och bilagor innan något förs in i arkivet.':'Följ dina inskickade bidrag och deras granskningsstatus.',`<a class="primary-button" href="/familjebidrag/" style="text-decoration:none">${icon('plus')} Nytt bidrag</a>`)+`<div class="toolbar"><div class="search-box">${icon('search')}<input id="contributionSearch" type="search" placeholder="Sök rubrik, person, gård eller avsändare"></div><select class="filter-select" id="contributionStatus"><option value="">Alla statusar</option><option value="pending">Väntar</option><option value="reviewing">Granskas</option><option value="incorporated">Infört i arkivet</option><option value="rejected">Avslaget</option></select></div><div class="contribution-admin-list">${rows.map(contributionCard).join('')||'<div class="panel-card empty-state">Inga familjebidrag har skickats in ännu.</div>'}</div>`;
+    bindArchiveFilter(document.getElementById('contributionSearch'),filterContributionCards);document.getElementById('contributionStatus')?.addEventListener('change',filterContributionCards);
+  }
+  async function loadContributionFiles(button){
+    const shell=button.closest('[data-contribution-attachments]'),paths=JSON.parse(button.dataset.paths||'[]');button.disabled=true;button.innerHTML=`${icon('loader-circle')} Hämtar bilagor`;
+    try{const files=await window.FamilyData.contributionAttachmentUrls(paths);shell.innerHTML=`<div class="contribution-file-list">${files.map((file,index)=>file.url?`<a href="${esc(file.url)}" target="_blank" rel="noopener">${icon('paperclip')} ${esc(paths[index].split('/').pop().replace(/^[0-9a-f-]+-/i,''))}</a>`:`<span>Bilagan kunde inte öppnas</span>`).join('')}</div>`;icons();}
+    catch(error){button.disabled=false;button.textContent='Bilagorna kunde inte hämtas';toast(error.message||'Bilagorna kunde inte hämtas.',true);}
+  }
+  async function handleContributionReview(button){
+    const status=button.dataset.reviewContribution,id=button.dataset.contributionId;
+    const note=status==='rejected'?window.prompt('Skriv gärna varför bidraget avslås:',''):status==='incorporated'?window.prompt('Notering om var informationen fördes in:',''):'';
+    if(note===null)return;button.disabled=true;
+    try{await window.FamilyData.reviewFamilyContribution(id,status,note||'');toast(status==='incorporated'?'Bidraget är markerat som infört.':status==='rejected'?'Bidraget är avslaget.':'Bidraget granskas nu.');await refreshData();}
+    catch(error){toast(error.message||'Bidragets status kunde inte ändras.',true);button.disabled=false;}
+  }
+
   function renderChanges(){
     const changes=state.overview.changes;
-    ui.content.innerHTML=heading('Ändringar',canReview()?'Granska bidrag och följ vad som har publicerats.':'Följ statusen för dina inskickade ändringar.')+`<section class="panel-card"><div class="panel-head"><h2>${changes.length} registrerade ändringar</h2></div><div class="panel-body activity-list">${changes.map(row=>activity(row,canReview())).join('')||'<div class="empty-state">Inga ändringar finns ännu.</div>'}</div></section>`;
+    const title=canReview()?'Granskning':'Mina ändringsförslag',copy=canReview()?'Godkänn eller neka redaktörernas ändringar innan de blir synliga på webbplatsen.':'Här ser du de ändringar du har skickat till administratören.';
+    ui.content.innerHTML=heading(title,copy)+`<div class="toolbar"><div class="search-box">${icon('search')}<input id="changeSearch" type="search" placeholder="Sök person, plats eller redaktör"></div><select class="filter-select" id="changeStatus"><option value="">Alla statusar</option><option value="pending">Väntar på beslut</option><option value="approved">Godkända</option><option value="rejected">Nekade</option></select></div><div class="review-queue">${changes.map(changeReviewCard).join('')||'<div class="panel-card empty-state">Inga ändringsförslag finns ännu.</div>'}</div>`;
+    bindArchiveFilter(document.getElementById('changeSearch'),filterChangeCards);document.getElementById('changeStatus')?.addEventListener('change',filterChangeCards);
   }
+  const changeFieldLabels={name:'Namn',aliases:'Sekundära namn',role:'Roll eller relation',place:'Huvudplats',born:'Född',died:'Avliden',branch:'Släktled',status:'Bevisstatus',direct:'Direkt led',isLiving:'Levnadsstatus',visibility:'Synlighet',parents:'Föräldrar',children:'Barn',siblings:'Syskon',partner:'Make eller maka',story:'Livshistoria',timeline:'Tidslinje',facts:'Fakta',sources:'Källor',uncertainties:'Osäkerheter',photo:'Profilbild',photoCrop:'Bildutsnitt',area:'Område',lat:'Latitud',lng:'Longitud',note:'Sammanfattning',coverImage:'Omslagsbild',images:'Galleri'};
+  function changeValue(value){
+    if(value===undefined||value===null||value==='')return 'Saknas';
+    if(typeof value==='boolean')return value?'Ja':'Nej';
+    if(Array.isArray(value))return value.map(item=>Array.isArray(item)?item.filter(Boolean).join(' · '):typeof item==='object'?item.caption||item.src||JSON.stringify(item):item).filter(Boolean).join('\n')||'Tom lista';
+    if(typeof value==='object')return Object.entries(value).map(([key,item])=>`${key}: ${item}`).join(' · ');
+    return String(value);
+  }
+  function changeRows(change){
+    if(change.operation==='delete')return[];
+    const proposed=change.proposed_data||{},current=change.entity_type==='person'?state.people[change.entity_id]:state.places.find(place=>place.id===change.entity_id);
+    return Object.keys(proposed).filter(key=>key!=='treePlacement'&&changeFieldLabels[key]&&JSON.stringify(current?.[key])!==JSON.stringify(proposed[key])).map(key=>({label:changeFieldLabels[key],before:changeValue(current?.[key]),after:changeValue(proposed[key])}));
+  }
+  function changeSubmitter(change){return state.overview.profiles.find(profile=>profile.id===change.submitted_by)||(change.submitted_by===state.status?.user?.id?{display_name:state.status.profile?.display_name,email:state.status.user.email}:null);}
+  function changeReviewCard(change){
+    const entity=change.proposed_data?.name||(change.entity_type==='person'?state.people[change.entity_id]?.name:state.places.find(place=>place.id===change.entity_id)?.name)||change.entity_id||'Ny post',submitter=changeSubmitter(change),rows=changeRows(change),statusClass=change.status==='approved'?'green':change.status==='rejected'?'red':'amber',statusLabel=change.status==='approved'?'Godkänd':change.status==='rejected'?'Nekad':'Väntar på beslut',kind=change.entity_type==='place'?'Plats':'Person',operation=change.operation==='create'?'Ny post':change.operation==='delete'?'Radering':'Ändring';
+    const detail=change.operation==='delete'?'<p class="review-delete-copy">Redaktören föreslår att posten tas bort från webbplatsen.</p>':rows.length?`<div class="change-diff">${rows.map(row=>`<div class="change-diff-row"><strong>${esc(row.label)}</strong><div><span>Nu</span><p>${esc(row.before)}</p></div><div><span>Föreslaget</span><p>${esc(row.after)}</p></div></div>`).join('')}</div>`:'<p class="review-delete-copy">Förslaget innehåller inga synliga fältändringar.</p>';
+    const actions=canReview()&&change.status==='pending'?`<div class="review-actions"><button class="primary-button" data-review="approved" data-change-id="${esc(change.id)}">${icon('check')} Godkänn och publicera</button><button class="danger-button" data-review="rejected" data-change-id="${esc(change.id)}">${icon('x')} Neka</button></div>`:'';
+    const search=normalizeSearch([entity,kind,operation,statusLabel,submitter?.display_name,submitter?.email].join(' '));
+    return `<article class="review-card" data-change-search="${esc(search)}" data-change-status="${esc(change.status)}"><header><div class="review-card-title"><span class="activity-icon">${icon(change.entity_type==='place'?'landmark':'user-round')}</span><div><span class="review-kicker">${esc(operation)} · ${esc(kind)}</span><h2>${esc(entity)}</h2></div></div><span class="badge ${statusClass}">${esc(statusLabel)}</span></header><div class="review-meta"><span>${icon('user-round')} ${esc(submitter?.display_name||'Okänd användare')}</span>${submitter?.email?`<span>${icon('mail')} ${esc(submitter.email)}</span>`:''}<time>${icon('calendar-days')} ${new Date(change.created_at).toLocaleString('sv-SE',{dateStyle:'medium',timeStyle:'short'})}</time></div><details${change.status==='pending'?' open':''}><summary>Visa föreslagna uppgifter${rows.length?` (${rows.length})`:''}</summary>${detail}</details>${change.review_note?`<div class="review-note"><strong>Beslutsnotering</strong><p>${esc(change.review_note)}</p></div>`:''}${actions}</article>`;
+  }
+  function filterChangeCards(){const query=normalizeSearch(document.getElementById('changeSearch')?.value||''),status=document.getElementById('changeStatus')?.value||'';document.querySelectorAll('.review-card').forEach(card=>card.hidden=!((!query||card.dataset.changeSearch.includes(query))&&(!status||card.dataset.changeStatus===status)));}
   function renderMembers(){
     if(!canManageUsers()){navigate('dashboard');return;}
-    ui.content.innerHTML=heading('Användare','Hantera vilka familjemedlemmar som får bidra, publicera och administrera.')+`<div class="table-shell"><table class="data-table"><thead><tr><th>Familjemedlem</th><th>Roll</th><th>Registrerad</th></tr></thead><tbody>${state.overview.profiles.map(profile=>`<tr><td><strong>${esc(profile.display_name||'Namnlös användare')}</strong></td><td data-label="Roll"><select data-member-role="${esc(profile.id)}"><option value="contributor"${profile.role==='contributor'?' selected':''}>Bidragsgivare</option><option value="editor"${profile.role==='editor'?' selected':''}>Redaktör</option><option value="admin"${profile.role==='admin'?' selected':''}>Administratör</option></select></td><td data-label="Registrerad">${new Date(profile.created_at).toLocaleDateString('sv-SE')}</td></tr>`).join('')}</tbody></table></div>`;
+    ui.content.innerHTML=heading('Användare','Bjud in redaktörer och styr vilken behörighet varje familjemedlem har.')+`<section class="invite-editor-card"><div><span class="section-kicker">Ny redaktör</span><h2>Bjud in via e-post</h2><p>Redaktören väljer sitt lösenord via mejlet. Alla ändringar skickas sedan till din granskningskö och publiceras först när du godkänner dem.</p></div><form id="inviteEditorForm" class="invite-editor-form"><label class="field"><span>Namn</span><input id="inviteEditorName" type="text" autocomplete="name" required minlength="2" maxlength="120" placeholder="För- och efternamn"></label><label class="field"><span>E-postadress</span><input id="inviteEditorEmail" type="email" autocomplete="email" required placeholder="namn@example.com"></label><button class="primary-button" type="submit">${icon('send')} Skicka inbjudan</button><p class="form-message" id="inviteEditorMessage" aria-live="polite"></p></form></section><div class="table-shell"><table class="data-table"><thead><tr><th>Familjemedlem</th><th>E-post</th><th>Roll</th><th>Registrerad</th></tr></thead><tbody>${state.overview.profiles.map(profile=>`<tr><td><strong>${esc(profile.display_name||'Namnlös användare')}</strong></td><td data-label="E-post">${esc(profile.email||'Inte registrerad')}</td><td data-label="Roll"><select data-member-role="${esc(profile.id)}"${profile.id===state.status.user.id?' disabled title="Du kan inte ändra din egen roll här"':''}><option value="contributor"${profile.role==='contributor'?' selected':''}>Bidragsgivare</option><option value="editor"${profile.role==='editor'?' selected':''}>Redaktör</option><option value="admin"${profile.role==='admin'?' selected':''}>Administratör</option></select></td><td data-label="Registrerad">${new Date(profile.created_at).toLocaleDateString('sv-SE')}</td></tr>`).join('')}</tbody></table></div>`;
+    document.getElementById('inviteEditorForm').addEventListener('submit',handleInviteEditor);
   }
 
   function renderRoute(){
     if(!state.status?.user||!state.ready) return;
     const current=route(); ui.pageTitle.textContent=routeTitles[current.name]||'Familjearkiv'; ui.pageEyebrow.textContent=labels[role()]||'Familjearkiv';
     document.querySelectorAll('[data-route]').forEach(link=>link.classList.toggle('active',link.dataset.route===current.name));
-    if(current.name==='people'&&current.id) renderPersonEditor(current.id); else if(current.name==='places'&&current.id) renderPlaceEditor(current.id); else if(current.name==='people') renderPeople(); else if(current.name==='places') renderPlaces(); else if(current.name==='changes') renderChanges(); else if(current.name==='members') renderMembers(); else renderDashboard();
+    if(current.name==='people'&&current.id) renderPersonEditor(current.id); else if(current.name==='places'&&current.id) renderPlaceEditor(current.id); else if(current.name==='people') renderPeople(); else if(current.name==='places') renderPlaces(); else if(current.name==='contributions') renderContributions(); else if(current.name==='changes') renderChanges(); else if(current.name==='members') renderMembers(); else renderDashboard();
     icons(); ui.adminMain?.focus?.({preventScroll:true});
   }
 
   async function handleReview(button){
-    const status=button.dataset.review;button.disabled=true;
-    try{await window.FamilyData.reviewChange(button.dataset.changeId,status);toast(status==='approved'?'Ändringen är godkänd och publicerad.':'Ändringen är avslagen.');await refreshData();}
+    const status=button.dataset.review,note=window.prompt(status==='approved'?'Lägg till en beslutsnotering (valfritt):':'Varför nekas ändringen?','');if(note===null)return;button.disabled=true;
+    try{await window.FamilyData.reviewChange(button.dataset.changeId,status,note||'');toast(status==='approved'?'Ändringen är godkänd och publicerad.':'Ändringen är nekad.');await refreshData();}
     catch(error){toast(error.message||'Granskningen misslyckades.',true);}finally{button.disabled=false;}
+  }
+  async function handleInviteEditor(event){
+    event.preventDefault();const form=event.currentTarget,button=event.submitter||form.querySelector('[type="submit"]'),message=document.getElementById('inviteEditorMessage');button.disabled=true;message.textContent='Skickar en säker inbjudan...';
+    try{await window.FamilyData.inviteEditor(document.getElementById('inviteEditorEmail').value.trim(),document.getElementById('inviteEditorName').value.trim());form.reset();message.textContent='Inbjudan är skickad. Personen visas nu som redaktör i listan.';toast('Redaktören är inbjuden.');await refreshData();}
+    catch(error){message.textContent=error.message||'Inbjudan kunde inte skickas.';toast(message.textContent,true);}finally{button.disabled=false;}
   }
   async function handleDelete(button){
     const type=button.dataset.deleteEntity,id=button.dataset.entityId,name=button.dataset.entityName||'posten';
     const noun=type==='person'?'personen':'platsen';
     const consequence=canReview()
       ? `Detta tar bort ${noun} från webbplatsen. Åtgärden kan inte ångras från adminpanelen.`
-      : `Detta skickar en begäran om att ta bort ${noun} till en redaktör.`;
+      : `Detta skickar en begäran om att ta bort ${noun} till administratören.`;
     if(!window.confirm(`Vill du ta bort ${name}?\n\n${consequence}`))return;
     button.disabled=true;
     try{
@@ -621,6 +694,8 @@
       const person=event.target.closest('[data-edit-person]');if(person){navigate('people',person.dataset.editPerson);return;}
       const place=event.target.closest('[data-edit-place]');if(place){navigate('places',place.dataset.editPlace);return;}
       const review=event.target.closest('[data-review]');if(review){handleReview(review);return;}
+      const contributionReview=event.target.closest('[data-review-contribution]');if(contributionReview){handleContributionReview(contributionReview);return;}
+      const contributionFiles=event.target.closest('[data-load-contribution-files]');if(contributionFiles){loadContributionFiles(contributionFiles);return;}
       const deleteEntity=event.target.closest('[data-delete-entity]');if(deleteEntity){handleDelete(deleteEntity);return;}
       const addImageTag=event.target.closest('[data-image-tag-add]');if(addImageTag){const editor=addImageTag.closest('.image-tag-editor'),input=editor.querySelector('[data-image-tag-search]');renderImageTagEditor(editor,[...imageTagIds(editor),addImageTag.dataset.imageTagAdd]);persistImageTags(editor);input.value='';showImageTagResults(input);return;}
       const removeImageTag=event.target.closest('[data-image-tag-remove]');if(removeImageTag){const editor=removeImageTag.closest('.image-tag-editor');renderImageTagEditor(editor,imageTagIds(editor).filter(id=>id!==removeImageTag.dataset.imageTagRemove));persistImageTags(editor);return;}

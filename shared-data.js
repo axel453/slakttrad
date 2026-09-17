@@ -25,11 +25,15 @@
   async function loadSnapshot(){
     if(!state.client) return null;
     const authVersion = state.authVersion;
-    const [peopleResult, placesResult, unitsResult, tombstonesResult] = await Promise.all([
+    const activityRequest = typeof state.client.rpc === 'function'
+      ? state.client.rpc('get_public_archive_activity',{p_limit:12})
+      : Promise.resolve({data:[],error:{code:'42883'}});
+    const [peopleResult, placesResult, unitsResult, tombstonesResult, activityResult] = await Promise.all([
       state.client.from('people').select('id,name,slug,alt_name,branch,is_direct,is_living,visibility,content'),
       state.client.from('places').select('id,name,slug,area,latitude,longitude,visibility,content'),
       state.client.from('family_units').select('id,generation,branch,person_ids,child_unit_ids,content'),
-      state.client.from('archive_tombstones').select('entity_type,entity_id')
+      state.client.from('archive_tombstones').select('entity_type,entity_id'),
+      activityRequest
     ]);
     const error = peopleResult.error || placesResult.error || unitsResult.error;
     if(authVersion !== state.authVersion) return null;
@@ -55,7 +59,9 @@
         people:(tombstonesResult.data || []).filter(row=>row.entity_type === 'person').map(row=>row.entity_id),
         places:(tombstonesResult.data || []).filter(row=>row.entity_type === 'place').map(row=>row.entity_id)
       },
-      deletionSupported:!tombstonesResult.error
+      deletionSupported:!tombstonesResult.error,
+      activity:activityResult.error ? [] : (activityResult.data || []),
+      activitySupported:!activityResult.error
     };
   }
 
@@ -85,7 +91,7 @@
   async function refreshProfile(){
     if(!state.user){ state.profile = null; return; }
     const user = state.user, authVersion = state.authVersion;
-    const {data} = await state.client.from('profiles').select('display_name,role').eq('id',user.id).maybeSingle();
+    const {data} = await state.client.from('profiles').select('display_name,email,role').eq('id',user.id).maybeSingle();
     if(authVersion === state.authVersion) state.profile = data || {display_name:user.email,role:'contributor'};
   }
 
@@ -221,7 +227,7 @@
 
   async function uploadPublicImage(file, entityType, entityId, caption='', options={}){
     if(!state.client || !state.user) throw new Error('Du behöver logga in först.');
-    if(!['editor','admin'].includes(state.profile?.role)) throw new Error('En redaktör behöver publicera bilder i det offentliga galleriet.');
+    if(!['editor','admin'].includes(state.profile?.role)) throw new Error('En redaktör behöver ladda upp bilder till galleriet.');
     if(!file || !['image/jpeg','image/png','image/webp'].includes(file.type)) throw new Error('Välj en bild i JPG-, PNG- eller WebP-format.');
     if(file.size > 15 * 1024 * 1024) throw new Error('Bilden får vara högst 15 MB.');
     if(!['person','place'].includes(entityType) || !entityId) throw new Error('Bilden behöver kopplas till en person eller gård.');
@@ -232,8 +238,9 @@
     const {error:uploadError} = await bucket.upload(path,uploadFile,{cacheControl:'31536000',upsert:false,contentType:uploadFile.type});
     if(uploadError) throw uploadError;
     const {data:urlData} = bucket.getPublicUrl(path);
+    const publishesDirectly=state.profile?.role === 'admin';
     const mediaRow = {
-      storage_path:`family-public-media/${path}`,caption:caption || null,visibility:'public',publish_status:'published',uploaded_by:state.user.id,
+      storage_path:`family-public-media/${path}`,caption:caption || null,visibility:publishesDirectly?'public':'private',publish_status:publishesDirectly?'published':'draft',uploaded_by:state.user.id,
       ...(entityType === 'person' ? {person_id:entityId} : {place_id:entityId})
     };
     const {error:metadataError} = await state.client.from('media').insert(mediaRow);
@@ -244,49 +251,140 @@
     return {src:urlData.publicUrl,caption:caption || '',storagePath:mediaRow.storage_path};
   }
 
+  const contributionFileTypes = ['image/jpeg','image/png','image/webp','image/heic','application/pdf'];
+  function contributionMigrationMissing(error){
+    return ['42P01','PGRST205','PGRST204'].includes(error?.code) || /family_contributions|family-contributions|bucket not found/i.test(error?.message || '');
+  }
+  async function uploadContributionFile(file){
+    if(!state.client) throw new Error('Familjearkivet är inte anslutet ännu.');
+    if(!file || !contributionFileTypes.includes(file.type)) throw new Error('Bilagor måste vara JPG, PNG, WebP, HEIC eller PDF.');
+    if(file.size > 15 * 1024 * 1024) throw new Error(`${file.name} är större än 15 MB.`);
+    const token = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const path = `incoming/${new Date().toISOString().slice(0,10)}/${token}-${safeMediaName(file.name)}`;
+    const bucket = state.client.storage.from('family-contributions');
+    const {error} = await bucket.upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});
+    if(error){
+      if(contributionMigrationMissing(error)) throw new Error('Familjebidrag behöver aktiveras i Supabase med databasuppdatering 008.');
+      throw error;
+    }
+    return {path,name:file.name,type:file.type,size:file.size};
+  }
+  async function submitFamilyContribution(payload,files=[]){
+    if(!state.client) throw new Error('Familjearkivet är inte anslutet ännu.');
+    const cleanFiles=[...files].slice(0,5);
+    const uploaded=[];
+    try{
+      for(const file of cleanFiles) uploaded.push(await uploadContributionFile(file));
+      const contributionId=crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const row={
+        id:contributionId,
+        contribution_type:payload.contributionType,
+        entity_type:payload.entityType || null,
+        entity_id:payload.entityId || null,
+        contributor_name:String(payload.contributorName || '').trim(),
+        contributor_email:String(payload.contributorEmail || '').trim(),
+        title:String(payload.title || '').trim(),
+        message:String(payload.message || '').trim(),
+        source_details:String(payload.sourceDetails || '').trim() || null,
+        attachment_paths:uploaded.map(item=>item.path),
+        submitted_by:state.user?.id || null
+      };
+      const {error}=await state.client.from('family_contributions').insert(row);
+      if(error){
+        if(contributionMigrationMissing(error)) throw new Error('Familjebidrag behöver aktiveras i Supabase med databasuppdatering 008.');
+        throw error;
+      }
+      return {id:contributionId,attachments:uploaded.length};
+    }catch(error){
+      if(uploaded.length) await state.client.storage.from('family-contributions').remove(uploaded.map(item=>item.path));
+      throw error;
+    }
+  }
+
+  async function loadFamilyContributions(){
+    if(!state.client || !state.user) return {supported:true,rows:[]};
+    let query=state.client.from('family_contributions').select('*').order('created_at',{ascending:false}).limit(250);
+    if(!['editor','admin'].includes(state.profile?.role)) query=query.eq('submitted_by',state.user.id);
+    const {data,error}=await query;
+    if(error){
+      if(contributionMigrationMissing(error)) return {supported:false,rows:[]};
+      throw error;
+    }
+    return {supported:true,rows:data || []};
+  }
+  async function contributionAttachmentUrls(paths=[]){
+    if(!state.client || !state.user || !paths.length) return [];
+    const bucket=state.client.storage.from('family-contributions');
+    const {data,error}=await bucket.createSignedUrls(paths,60 * 20);
+    if(error) throw error;
+    return (data || []).map((item,index)=>({path:paths[index],url:item.signedUrl,error:item.error || null}));
+  }
+  async function reviewFamilyContribution(id,statusValue,note=''){
+    if(!state.client || !state.user) throw new Error('Du behöver logga in först.');
+    if(!['editor','admin'].includes(state.profile?.role)) throw new Error('Du saknar behörighet att granska bidrag.');
+    if(!['pending','reviewing','incorporated','rejected'].includes(statusValue)) throw new Error('Ogiltig granskningsstatus.');
+    const completed=['incorporated','rejected'].includes(statusValue);
+    const {error}=await state.client.from('family_contributions').update({
+      status:statusValue,
+      reviewed_by:state.user.id,
+      reviewed_at:completed ? new Date().toISOString() : null,
+      review_note:note || null
+    }).eq('id',id);
+    if(error) throw error;
+  }
+
   async function loadAdminOverview(){
     if(!state.client || !state.user) throw new Error('Du behöver logga in först.');
     const role = state.profile?.role || 'contributor';
-    const ownOnly = role === 'contributor';
+    const ownOnly = role !== 'admin';
     let changesQuery = state.client
       .from('change_requests')
       .select('id,entity_type,entity_id,operation,status,proposed_data,review_note,created_at,reviewed_at,submitted_by')
       .order('created_at',{ascending:false})
       .limit(100);
     if(ownOnly) changesQuery = changesQuery.eq('submitted_by',state.user.id);
-    const requests = [changesQuery];
-    if(role === 'editor' || role === 'admin'){
-      requests.push(state.client.from('revisions').select('id,entity_type,entity_id,action,changed_by,created_at').order('created_at',{ascending:false}).limit(40));
-    }
-    if(role === 'admin'){
-      requests.push(state.client.from('profiles').select('id,display_name,role,created_at,updated_at').order('display_name'));
-    }
-    const results = await Promise.all(requests);
-    const error = results.find(result=>result.error)?.error;
+    const canReview = role === 'admin';
+    const [changesResult,revisionsResult,profilesResult,contributionsResult] = await Promise.all([
+      changesQuery,
+      canReview ? state.client.from('revisions').select('id,entity_type,entity_id,action,changed_by,created_at').order('created_at',{ascending:false}).limit(40) : Promise.resolve({data:[],error:null}),
+      role === 'admin' ? state.client.from('profiles').select('id,display_name,email,role,created_at,updated_at').order('display_name') : Promise.resolve({data:[],error:null}),
+      loadFamilyContributions()
+    ]);
+    const error = [changesResult,revisionsResult,profilesResult].find(result=>result.error)?.error;
     if(error) throw error;
     return {
-      changes:results[0].data || [],
-      revisions:(role === 'editor' || role === 'admin') ? (results[1]?.data || []) : [],
-      profiles:role === 'admin' ? (results.at(-1)?.data || []) : []
+      changes:changesResult.data || [],
+      revisions:revisionsResult.data || [],
+      profiles:profilesResult.data || [],
+      contributions:contributionsResult.rows,
+      contributionsSupported:contributionsResult.supported
     };
   }
 
   async function reviewChange(id,statusValue,note=''){
     if(!state.client || !state.user) throw new Error('Du behöver logga in först.');
-    if(!['editor','admin'].includes(state.profile?.role)) throw new Error('Du saknar behörighet att granska ändringar.');
+    if(state.profile?.role !== 'admin') throw new Error('Endast administratörer kan granska ändringar.');
     if(!['approved','rejected'].includes(statusValue)) throw new Error('Ogiltig granskningsstatus.');
     const {data:request,error:loadError} = await state.client.from('change_requests').select('*').eq('id',id).single();
     if(loadError) throw loadError;
+    if(request.status !== 'pending') throw new Error('Ändringsförslaget har redan behandlats.');
     if(statusValue === 'approved'){
       if(request.operation === 'delete'){
         await deleteArchiveEntity(request.entity_type,request.entity_id,request.proposed_data || {});
       }else{
         await submitChange(request.entity_type,request.entity_id,request.proposed_data,request.operation);
+        if(['person','place'].includes(request.entity_type)){
+          let mediaQuery=state.client.from('media').update({
+            publish_status:'published',visibility:request.proposed_data?.visibility || 'public'
+          }).eq('uploaded_by',request.submitted_by).eq('publish_status','draft');
+          mediaQuery=request.entity_type === 'person' ? mediaQuery.eq('person_id',request.entity_id) : mediaQuery.eq('place_id',request.entity_id);
+          const {error:mediaError}=await mediaQuery;if(mediaError) throw mediaError;
+        }
       }
     }
     const {error} = await state.client.from('change_requests').update({
       status:statusValue,reviewed_by:state.user.id,reviewed_at:new Date().toISOString(),review_note:note || null
-    }).eq('id',id);
+    }).eq('id',id).eq('status','pending');
     if(error) throw error;
   }
 
@@ -295,6 +393,17 @@
     if(!['contributor','editor','admin'].includes(role)) throw new Error('Ogiltig roll.');
     const {error} = await state.client.from('profiles').update({role}).eq('id',id);
     if(error) throw error;
+  }
+
+  async function inviteEditor(email,displayName){
+    if(!state.client || !state.user || state.profile?.role !== 'admin') throw new Error('Endast administratörer kan bjuda in redaktörer.');
+    const {data,error}=await state.client.functions.invoke('invite-editor',{body:{email,displayName}});
+    if(error){
+      let message=error.message || 'Inbjudan kunde inte skickas.';
+      try{const body=await error.context?.json?.();if(body?.error)message=body.error;}catch{}
+      throw new Error(message);
+    }
+    return data;
   }
 
   function uniqueIds(values){ return [...new Set((values || []).filter(Boolean))]; }
@@ -412,7 +521,7 @@
     if(!state.client || !state.user) throw new Error('Du behöver logga in först.');
     if(!['person','place'].includes(entityType)) throw new Error('Den här typen av radering stöds inte.');
     const role = state.profile?.role || 'contributor';
-    if(role !== 'editor' && role !== 'admin'){
+    if(role !== 'admin'){
       const {error} = await state.client.from('change_requests').insert({
         entity_type:entityType,entity_id:entityId,operation:'delete',proposed_data:payload,
         submitted_by:state.user.id
@@ -436,7 +545,7 @@
     if(!state.client || !state.user) return {mode:'local'};
     if(operation === 'delete') return deleteArchiveEntity(entityType,entityId,payload || {});
     const role = state.profile?.role || 'contributor';
-    if(role === 'editor' || role === 'admin'){
+    if(role === 'admin'){
       if(entityType === 'person'){
         const {treePlacement,...personPayload} = payload;
         let previous = treePlacement?.previousRelations || {};
@@ -474,7 +583,7 @@
     return {mode:'pending'};
   }
 
-  window.FamilyData = {init,status,loadSnapshot,refreshSnapshot,loadAdminOverview,signInWithPassword,sendPasswordReset,updatePassword,sendMagicLink,signOut,uploadPublicImage,submitChange,deleteArchiveEntity,reviewChange,updateMemberRole};
+  window.FamilyData = {init,status,loadSnapshot,refreshSnapshot,loadAdminOverview,signInWithPassword,sendPasswordReset,updatePassword,sendMagicLink,signOut,uploadPublicImage,submitFamilyContribution,contributionAttachmentUrls,reviewFamilyContribution,submitChange,deleteArchiveEntity,reviewChange,updateMemberRole,inviteEditor};
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded',init,{once:true});
   else init();
 })();

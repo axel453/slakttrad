@@ -44,7 +44,7 @@ Kör generatorn igen efter ändringar i grunddatan. Den skapar en HTML-sida för
 Webbplatsen använder Supabase för inloggning, gemensamma poster, roller och ändringshistorik. `data.js` ligger kvar som publicerbar grunddata och reserv för den publika läsvyn.
 
 1. Skapa ett Supabase-projekt.
-2. Öppna SQL Editor och kör migreringarna i nummerordning. För bildgallerier behövs `supabase/migrations/004_public_media_galleries.sql` och för säker borttagning av personer och platser behövs `supabase/migrations/007_archive_deletions.sql`.
+2. Öppna SQL Editor och kör migreringarna i nummerordning. För bildgallerier behövs `supabase/migrations/004_public_media_galleries.sql`, för säker borttagning `007_archive_deletions.sql`, för familjebidrag `008_family_contributions.sql`, för redaktörernas godkännandeflöde `009_editor_approval_workflow.sql` och för startsidans aktivitetsflöde `010_public_activity_feed.sql`.
 3. Skapa den aktuella importfilen:
 
    ```bash
@@ -68,9 +68,16 @@ Webbplatsen använder Supabase för inloggning, gemensamma poster, roller och ä
    update public.profiles set role = 'admin' where id = 'DITT_USER_ID';
    ```
 
-Vanliga familjemedlemmar får rollen `contributor` och skickar ändringsförslag. Roller `editor` och `admin` kan publicera person- och platsändringar direkt. Privata original kan lagras i `family-media`. Bilder som ska visas öppet i person- och gårdsgallerier laddas upp till `family-public-media`; metadata och koppling till person eller plats sparas i tabellen `media`.
+7. Distribuera funktionen som skickar redaktörsinbjudningar. Funktionen kontrollerar administratörens inloggning på serversidan och använder aldrig `service_role` i webbläsaren:
 
-I Familjearkivets redigeringsvy visas galleriet som miniatyrer. En redaktör kan ladda upp JPG-, PNG- och WebP-bilder på högst 15 MB, skriva bildtext och därefter spara person- eller platskortet. Befintliga externa bildlänkar stöds fortfarande.
+   ```bash
+   supabase functions deploy invite-editor --project-ref DIN_PROJECT_REF
+   supabase secrets set SITE_URL=https://axels-slakt.vercel.app --project-ref DIN_PROJECT_REF
+   ```
+
+Vanliga familjemedlemmar får rollen `contributor`. Redaktörer kan arbeta med personer, platser och bilder men deras ändringar sparas som förslag. Endast rollen `admin` kan godkänna och publicera dessa ändringar. Privata original kan lagras i `family-media`. Bilder som ska visas öppet i person- och gårdsgallerier laddas upp till `family-public-media`; redaktörers uppladdningar förblir opublicerade tills ändringsförslaget godkänns.
+
+I Familjearkivets redigeringsvy visas galleriet som miniatyrer. En redaktör kan ladda upp JPG-, PNG- och WebP-bilder på högst 15 MB, skriva bildtext och skicka person- eller platskortet för godkännande. Befintliga externa bildlänkar stöds fortfarande.
 
 ### Integritet
 
@@ -81,6 +88,10 @@ Importen märker personer utan dödsdatum och med ett modernt födelseår som le
 - `supabase/migrations/001_family_archive.sql` - tabeller, roller, RLS och bildlagring.
 - `supabase/migrations/004_public_media_galleries.sql` - offentlig bildbehållare med skrivskydd för redaktörer.
 - `supabase/migrations/007_archive_deletions.sql` - säker borttagning, städning av släktrelationer och spärr mot att äldre grunddata återkommer.
+- `supabase/migrations/008_family_contributions.sql` - privata familjebidrag och bilagor med granskningskö.
+- `supabase/migrations/009_editor_approval_workflow.sql` - adminstyrd publicering, redaktörskö och kontomejl.
+- `supabase/migrations/010_public_activity_feed.sql` - integritetssäkrat flöde med senaste offentliga arkivändringar.
+- `supabase/functions/invite-editor/index.ts` - säker e-postinbjudan för nya redaktörer.
 - `scripts/export-supabase-seed.mjs` - gör en importerbar ögonblicksbild av `data.js`.
 - `scripts/import-supabase.mjs` - importerar ögonblicksbilden till Supabase.
 - `shared-data.js` - läser gemensamma poster, sköter inloggning och skickar ändringar.
