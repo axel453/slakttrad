@@ -606,6 +606,10 @@ test('Valagården shows its sourced approximate 1706 location without altering m
   assert.match(section, /ungefär 100 meter söder om Trädlyckevägen/);
   assert.match(section, /M70-15:1/);
   assert.match(section, /varberg\.se\/download/);
+  assert.match(section, /<img[^>]+alt="Handritad karta/);
+  assert.match(section, /figur 2 i Varbergs kommuns utredning/);
+  const image = fs.readFileSync(path.join(root, 'assets/maps/traslov-valagarden-1706.webp'));
+  assert.equal(image.toString('ascii', 8, 12), 'WEBP');
   assert.match(section, /varken dagens fastighetsgränser eller när släkten bodde där/);
   assert.equal(ctx.historicalPlaceLocationHTML('skultagarden', 3), '');
   const generated = fs.readFileSync(path.join(root, 'gardar/wahlagarden-valagarden-jon-nilsgard/index.html'), 'utf8');
