@@ -597,3 +597,18 @@ test('admin interface contains editor invitations and a detailed approval queue'
   assert.match(edgeFunction,/inviteUserByEmail/);
   assert.match(edgeFunction,/profile\?\.role !== "admin"/);
 });
+
+test('Valagården shows its sourced approximate 1706 location without altering map coordinates', () => {
+  const ctx = vm.createContext({});
+  loadFunctions(ctx, app, ['historicalPlaceLocationHTML']);
+  const section = ctx.historicalPlaceLocationHTML('wahlagarden', 3);
+  assert.match(section, /<h3[^>]*>Gårdsläget 1706<\/h3>/);
+  assert.match(section, /ungefär 100 meter söder om Trädlyckevägen/);
+  assert.match(section, /M70-15:1/);
+  assert.match(section, /varberg\.se\/download/);
+  assert.match(section, /varken dagens fastighetsgränser eller när släkten bodde där/);
+  assert.equal(ctx.historicalPlaceLocationHTML('skultagarden', 3), '');
+  const generated = fs.readFileSync(path.join(root, 'gardar/wahlagarden-valagarden-jon-nilsgard/index.html'), 'utf8');
+  assert.ok(generated.includes(ctx.historicalPlaceLocationHTML('wahlagarden', 2)));
+  assert.match(app, /historicalPlaceLocationHTML\(place\.id, 3\)/);
+});

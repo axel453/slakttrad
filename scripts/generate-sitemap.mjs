@@ -247,12 +247,26 @@ function placeMatchesPerson(place, person){
   const haystack = [person.place,...(person.facts || []).flat(),...(person.story || []),...(person.timeline || []).flat()].filter(Boolean).join(" ").toLocaleLowerCase("sv");
   return [place.name,...placeAliases(place),...(place.formerNames||[])].some(alias=>haystack.includes(String(alias).toLocaleLowerCase("sv")));
 }
+// Historical map evidence is separate from the shared place and its modern map marker.
+function historicalPlaceLocationHTML(placeId, headingLevel){
+  if(placeId !== "wahlagarden") return "";
+  const heading = headingLevel === 2 ? "h2" : "h3";
+  return `<section class="detail-section" id="gardslaget-1706" aria-labelledby="gardslaget-1706-heading">
+    <${heading} id="gardslaget-1706-heading">Gårdsläget 1706</${heading}>
+    <div class="detail-story">
+      <p>På 1706 års karta (Lantmäteriets akt M70-15:1) är Träslöv nr 5 markerad som ”Joen Nilssons” gård. Pär Connelids utredning för Varbergs kommun placerar gårdstomten i östra delen av dagens Sannes, ungefär 100 meter söder om Trädlyckevägen.</p>
+      <p>Uppgiften gäller gårdstomtens ungefärliga läge 1706. Den fastställer varken dagens fastighetsgränser eller när släkten bodde där.</p>
+      <p><a href="https://varberg.se/download/18.4a8d364219b24c132212f496/1765880472361/Bilaga%203.%20Landskapshistorisk%20utredning%20inom%20blivande%20naturreservatet%20Nedreg%C3%A5rden%20Varbergs%20kommun%2C%20Hallands%20l%C3%A4n_mask.pdf#page=6">Läs kommunens utredning, avsnitt 2.2 och figur 2</a> · <a href="https://www.slaktingar.se/forsamling/traslovs-socken">Se Valagården i gårdsregistret (Träslöv nr 5)</a></p>
+    </div>
+  </section>`;
+}
+
 function placeArticle(place){
   const people = Array.isArray(place.relatedPersonIds) ? place.relatedPersonIds.filter(id=>PEOPLE[id]) : Object.entries(PEOPLE).filter(([,person])=>placeMatchesPerson(place,person)).map(([id])=>id);
   const story = place.story?.length ? place.story : [place.note || "Ingen längre platsbeskrivning är inlagd ännu."];
   const facts = [["Område",place.area || "Ej angivet"],...(placeAliases(place).length ? [["Sekundära namn",placeAliases(place).join(", ")]] : []),...(place.facts || [])];
   const cover=place.coverImage||"";
-  return `<div class="detail-hero${cover?" has-cover":""}">${cover?`<img class="detail-cover-image" src="${escapeHtml(cover)}" alt="" aria-hidden="true">`:""}<div><nav class="breadcrumbs" aria-label="Brödsmulor"><a href="/">Startsida</a><span>/</span><a href="/gardar/">Gårdsarkiv</a><span>/</span><strong>${escapeHtml(place.name)}</strong></nav><p class="detail-kicker">Gårdssida</p><h1 class="detail-title">${escapeHtml(place.name)}</h1>${placeAliases(place).length?`<p class="detail-name-aliases"><span>Även känd som</span> ${escapeHtml(placeAliases(place).join(" · "))}</p>`:""}<p class="detail-subtitle">${escapeHtml(place.area || "")}</p><p class="detail-summary">${linkEntities(story[0])}</p></div></div><div class="detail-layout"><main class="detail-main"><section class="detail-section"><h2>Platsens historia</h2><div class="detail-story">${story.map(text=>`<p>${linkEntities(text)}</p>`).join("")}</div></section><section class="detail-section"><h2>Tidslinje</h2>${timelineList(place.timeline || [])}</section><section class="detail-section"><h2>Bilder</h2>${gallerySection(place)}</section></main><aside class="detail-side"><section class="detail-section"><h2>Fakta</h2>${factsList(facts)}</section><section class="detail-section"><h2>Kopplade personer</h2>${listLinks(people,"Inga personer är kopplade hit ännu.")}</section></aside></div>`;
+  return `<div class="detail-hero${cover?" has-cover":""}">${cover?`<img class="detail-cover-image" src="${escapeHtml(cover)}" alt="" aria-hidden="true">`:""}<div><nav class="breadcrumbs" aria-label="Brödsmulor"><a href="/">Startsida</a><span>/</span><a href="/gardar/">Gårdsarkiv</a><span>/</span><strong>${escapeHtml(place.name)}</strong></nav><p class="detail-kicker">Gårdssida</p><h1 class="detail-title">${escapeHtml(place.name)}</h1>${placeAliases(place).length?`<p class="detail-name-aliases"><span>Även känd som</span> ${escapeHtml(placeAliases(place).join(" · "))}</p>`:""}<p class="detail-subtitle">${escapeHtml(place.area || "")}</p><p class="detail-summary">${linkEntities(story[0])}</p></div></div><div class="detail-layout"><main class="detail-main">${historicalPlaceLocationHTML(place.id, 2)}<section class="detail-section"><h2>Platsens historia</h2><div class="detail-story">${story.map(text=>`<p>${linkEntities(text)}</p>`).join("")}</div></section><section class="detail-section"><h2>Tidslinje</h2>${timelineList(place.timeline || [])}</section><section class="detail-section"><h2>Bilder</h2>${gallerySection(place)}</section></main><aside class="detail-side"><section class="detail-section"><h2>Fakta</h2>${factsList(facts)}</section><section class="detail-section"><h2>Kopplade personer</h2>${listLinks(people,"Inga personer är kopplade hit ännu.")}</section></aside></div>`;
 }
 function emigrantArticleBase(id){
   const branch = EMIGRANT_BRANCHES[id];

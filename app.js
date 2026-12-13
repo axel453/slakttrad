@@ -1440,6 +1440,20 @@ function externalPlaceMapUrl(place){
 function placeTimelineToText(timeline){
   return timelineToText(timeline || []);
 }
+// Historical map evidence is separate from the shared place and its modern map marker.
+function historicalPlaceLocationHTML(placeId, headingLevel){
+  if(placeId !== "wahlagarden") return "";
+  const heading = headingLevel === 2 ? "h2" : "h3";
+  return `<section class="detail-section" id="gardslaget-1706" aria-labelledby="gardslaget-1706-heading">
+    <${heading} id="gardslaget-1706-heading">Gårdsläget 1706</${heading}>
+    <div class="detail-story">
+      <p>På 1706 års karta (Lantmäteriets akt M70-15:1) är Träslöv nr 5 markerad som ”Joen Nilssons” gård. Pär Connelids utredning för Varbergs kommun placerar gårdstomten i östra delen av dagens Sannes, ungefär 100 meter söder om Trädlyckevägen.</p>
+      <p>Uppgiften gäller gårdstomtens ungefärliga läge 1706. Den fastställer varken dagens fastighetsgränser eller när släkten bodde där.</p>
+      <p><a href="https://varberg.se/download/18.4a8d364219b24c132212f496/1765880472361/Bilaga%203.%20Landskapshistorisk%20utredning%20inom%20blivande%20naturreservatet%20Nedreg%C3%A5rden%20Varbergs%20kommun%2C%20Hallands%20l%C3%A4n_mask.pdf#page=6">Läs kommunens utredning, avsnitt 2.2 och figur 2</a> · <a href="https://www.slaktingar.se/forsamling/traslovs-socken">Se Valagården i gårdsregistret (Träslöv nr 5)</a></p>
+    </div>
+  </section>`;
+}
+
 function renderPlaceDetail(id){
   const place = PLACES.find(p=>p.id===id); if(!place) return false;
   const coverImage = place.coverImage || "";
@@ -1500,6 +1514,7 @@ function renderPlaceDetail(id){
           </div>
           <div class="panel-edit-actions"><button class="btn" type="submit">Spara plats</button><button class="btn" type="button" data-save-place-draft="${escapeHtml(place.id)}">Spara utkast</button><span class="panel-edit-message" id="placeEditMessage"></span></div>
         </form>
+        ${historicalPlaceLocationHTML(place.id, 3)}
         <section class="detail-section">
           <h3>Platsens historia</h3>
           <div class="detail-story">${story.map(s=>`<p>${linkPersonNames(s)}</p>`).join("")}</div>
