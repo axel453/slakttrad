@@ -667,3 +667,20 @@ test('American photo evidence keeps portraits and photo leads separate', () => {
   assert.equal(ctx.emigrantPhotoEvidenceHTML('another-person',3),'');
   assert.deepEqual(copy(ctx.emigrantPhotoTimeline({timeline:[['1928','Birth'],['1950','Later']]},dwight)).map(row=>row[0]),['1928','1946','1950']);
 });
+
+test('American person cards show primary links without adding speculative relatives', () => {
+  const branch = 'emigranter/nils-johan-bengtsson/personer';
+  const page = slug => fs.readFileSync(path.join(root, branch, slug, 'index.html'), 'utf8');
+  assert.match(page('alice-victoria-benson-bischel'), /Bay City i Michigan under andra världskriget/);
+  assert.match(page('dwight-william-bischel'), /september 1946/);
+  assert.match(page('dwight-william-bischel'), /href="https:\/\/www.galenacenterforthearts.org\/artists\/dwight-bischel"/);
+  assert.match(page('elinor-liane-bischel'), /1962-02-21/);
+  assert.match(page('elinor-liane-bischel'), /vafa-pf2s.json\?data_year=1962&amp;stfileno=15543/);
+  assert.match(page('adolph-e-weltner'), /23 februari 1959/);
+  assert.match(page('edna-benson-weltner'), /FR-1959-07-23.pdf#page=48/);
+  assert.match(page('edward-b-weltner'), /investment trusts/);
+  const john = page('john-william-sholeen');
+  assert.match(john, /Cochran Chapel/);
+  assert.match(john, /Wheeler-Stefoniak/);
+  assert.doesNotMatch(john, /Derek|Gregg/);
+});

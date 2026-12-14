@@ -1765,9 +1765,9 @@ const EMIGRANT_PHOTO_EVIDENCE = {
     title:"Skolporträtt från 1946",
     image:"dwight-bischel-skolportratt.jpg", width:385, height:504,
     caption:"Dwight Bischel, Centralia 1946, tryckt s. 17. Bay County Library System.",
-    text:"Dwight gick på Bay City Central High School i Michigan. Hans namn står under porträttet i avgångsklassens årsbok från 1946. Familjen hade flyttat från Chicago till Bay City under krigsåren enligt Scouting Americas historik.",
+    text:"Dwight gick på Bay City Central High School i Michigan. Hans namn står under porträttet i avgångsklassens årsbok från 1946. Familjen hade flyttat från Chicago till Bay City under krigsåren, enligt Dwights egen intervju från 1994.",
     timeline:["1946","Namngiven i avgångsklassen vid Bay City Central High School, Michigan."],
-    links:[["Årsboken, PDF-sida 21","https://www.baycountylibrary.org/media/document/1454#page=21"],["Scouting Americas historik","https://noac.oa-scouting.org/history/dwight-bischel-wab-book"],["Brevspår 1968, Georgetown University","https://findingaids.library.georgetown.edu/repositories/15/archival_objects/1251333"]]
+    links:[["Årsboken, PDF-sida 21","https://www.baycountylibrary.org/media/document/1454#page=21"],["Scouting Americas historik","https://oa-scouting.org/history/wabaningo-lodge-emblem-handbook-produced"],["Brevspår 1968, Georgetown University","https://findingaids.library.georgetown.edu/repositories/15/archival_objects/1251333"]]
   },
   elinor_liane_bischel_1932:{
     title:"Skolporträtt från 1949",
@@ -1827,6 +1827,10 @@ ${imageURL ? `      <figure style="margin:1rem 0"><a href="${imageURL}" aria-lab
     </div>
   </section>`;
 }
+function emigrantSourceLinksHTML(links){
+  const valid = (links || []).filter(([,url])=>typeof url === "string" && url.startsWith("https://"));
+  return valid.length ? `<ul class="evidence-list">${valid.map(([label,url])=>`<li><a href="${escapeHtml(url)}">${escapeHtml(label)}</a></li>`).join("")}</ul>` : "";
+}
 // END EMIGRANT PHOTO EVIDENCE
 
 function renderEmigrantPersonDetail(branchId,personId){
@@ -1856,7 +1860,7 @@ function renderEmigrantPersonDetail(branchId,personId){
     <section class="detail-section"><h3>Livslinje</h3>${detailTimelineHTML(emigrantPhotoTimeline(person,personId))}</section>
     ${emigrantPhotoEvidenceHTML(personId,3)}
     ${!emigrantPhotoEvidence(personId) || person.photo || person.images?.length ? `<section class="detail-section"><h3>Bilder och dokument</h3>${detailImagesHTML(person,true)}</section>` : ""}
-    <section class="detail-section"><h3>Källor</h3>${detailEvidenceHTML(person.sources || [],"source")}</section>
+    <section class="detail-section"><h3>Källor</h3>${detailEvidenceHTML(person.sources || [],"source")}${emigrantSourceLinksHTML(person.sourceLinks)}</section>
     <section class="detail-section"><h3>Osäkerheter</h3>${detailEvidenceHTML(person.uncertainties || [],"uncertain")}</section>
   </main><aside class="detail-side">
     ${person.isLiving ? '<section class="detail-section privacy-note"><h3>Integritet</h3><p>Personen kan vara i livet. Privata kontaktuppgifter och exakta privata adresser visas därför inte.</p></section>' : ""}
