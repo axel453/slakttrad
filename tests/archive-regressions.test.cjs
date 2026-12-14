@@ -26,6 +26,7 @@ function loadFunctions(ctx, source, names, indent = '') {
 function snapshot(people = {}, units = [], places = []) {
   return {people, units, places, deleted:{people:[], places:[]}};
 }
+const chicagoRecords = app.split('// BEGIN CHICAGO RESIDENCE RECORDS')[1].split('// END CHICAGO RESIDENCE RECORDS')[0];
 function appContext(base = snapshot()) {
   const ctx = vm.createContext({
     PEOPLE:copy(base.people), PLACES:copy(base.places), UNITS:copy(base.units),
@@ -49,6 +50,7 @@ function appContext(base = snapshot()) {
     'applyManualPerson','applyManualUnit','applyManualPlace','applyManualPlaceEdit',
     'addPersonRelationLinks','removePersonRelationLinks','applySharedDeletions',
     'resetSharedView','ensureRelationUnits','clearUnavailableViews','applySharedSnapshot']);
+  vm.runInContext(chicagoRecords,ctx);
   ctx.rebuildUnitIndexes();
   return ctx;
 }
@@ -615,4 +617,31 @@ test('Valagården shows its sourced approximate 1706 location without altering m
   const generated = fs.readFileSync(path.join(root, 'gardar/wahlagarden-valagarden-jon-nilsgard/index.html'), 'utf8');
   assert.ok(generated.includes(ctx.historicalPlaceLocationHTML('wahlagarden', 2)));
   assert.match(app, /historicalPlaceLocationHTML\(place\.id, 3\)/);
+});
+
+test('Beechwood Flats is sourced and linked from the two historical person records', () => {
+  const albin = 'johan_albin_bengtsson', anna = 'anna_benson_chicago';
+  const unitId = 'u_johan_albin_bengtsson';
+  const ctx=appContext(snapshot({[albin]:{name:'Johan Albin Bengtsson'}},[
+    {id:unitId,persons:[albin],children:[],gen:4}
+  ]));
+  ctx.addChicagoResidenceRecords();
+  ctx.addChicagoResidenceRecords();
+  assert.equal(ctx.PARTNER[albin],anna);
+  assert.equal(ctx.PARTNER[anna],albin);
+  assert.deepEqual(copy(ctx.UNITS[0].persons),[albin,anna]);
+  assert.equal(ctx.PEOPLE[anna].born,undefined);
+  assert.match(ctx.chicagoResidenceHTML(albin,0),/johan-albin-bengtsson\/#boendehistorik/);
+  assert.match(ctx.chicagoResidenceHTML(anna,3),/johan-albin-bengtsson\/#boendehistorik/);
+  assert.equal(ctx.chicagoResidenceHTML('another-person',3),'');
+  for(const [id,slug] of [[albin,'johan-albin-bengtsson'],[anna,'anna-benson']]){
+    const html = fs.readFileSync(path.join(root,'personer',slug,'index.html'),'utf8');
+    assert.ok(html.includes(ctx.chicagoResidenceHTML(id,2)));
+    assert.match(html,/hyde-park-sanborn-1926\.webp/);
+    assert.match(html,/annualreviews\.org.*figur 2/);
+    assert.match(html,/Anna uppgav samma bostad ett år tidigare/);
+  }
+  ctx.applySharedSnapshot({...snapshot(),deleted:{people:[anna],places:[]}});
+  assert.equal(ctx.PEOPLE[anna],undefined);
+  assert.doesNotMatch(ctx.chicagoResidenceHTML(albin,3),/anna-benson\/#boendehistorik/);
 });

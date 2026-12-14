@@ -1,6 +1,75 @@
 // Axels släkt - app-logik
 // Renderar trädet, personrutor, sök och karta utifrån data.js.
 
+// BEGIN CHICAGO RESIDENCE RECORDS
+const CHICAGO_ALBIN_ID = "johan_albin_bengtsson";
+const CHICAGO_ANNA_ID = "anna_benson_chicago";
+const CHICAGO_1940 = "https://nara-1940-census.s3.us-east-2.amazonaws.com/population-schedules/il/cook-county/ed/103-298/m-t0627-00930-00146.jpg";
+const CHICAGO_1950 = "https://1950census.archives.gov/iiif/2/1950census%2F43290879-Illinois%2F43290879-Illinois-019090%2F43290879-Illinois-019090-0012.jpg/full/2000,/0/default.jpg";
+
+function addChicagoResidenceRecords(){
+  if(!PEOPLE[CHICAGO_ALBIN_ID]) return;
+  PEOPLE[CHICAGO_ANNA_ID] ||= {
+    name:"Anna Benson", slug:"anna-benson", role:"Maka till Johan Albin Bengtsson",
+    status:"working", place:"Chicago, Illinois, USA", parents:[], children:[],
+    story:["Anna Benson var född i Sverige. I folkräkningarna 1940 och 1950 bodde hon med sin make Albin i Chicago. Hennes flicknamn, svenska hemort och vigseldatum är ännu okända."],
+    timeline:[["1935 och 1940","Belagd på Beechwood Flats, 1225 East 57th Street, enligt 1940 års folkräkning."],["1949 och 1950","Belagd på 5707 South Dorchester Avenue, enligt 1950 års folkräkning."]],
+    sources:[`USA:s folkräkning 1940, Chicago, ED 103-298, blad 5B, rader 43–44: ${CHICAGO_1940}`,`USA:s folkräkning 1950, Chicago, ED 103-615, blad 11, rader 20–21: ${CHICAGO_1950}`],
+    uncertainties:["Flicknamn, exakt födelsedatum, födelseort och vigsel är inte verifierade."]
+  };
+  enrichChicagoAlbin();
+  linkChicagoSpouses();
+}
+function enrichChicagoAlbin(){
+  const p = PEOPLE[CHICAGO_ALBIN_ID];
+  if(!p) return;
+  p.aliases = [...new Set([...(p.aliases || []), p.alt, "Albin Benson"].filter(Boolean))];
+  p.facts = (p.facts || []).filter(([key,text])=>!(key === "Identitetsfråga" && text.startsWith("Det är mycket möjligt att Albin i arvskiftet")));
+  const summary = "I Chicago använde Johan Albin Bengtsson namnet Albin Benson. Adressen i det svenska arvskiftet efter systern Alma Josefina 1955 matchar adressen i amerikanska originalkällor. I folkräkningen 1940 står han som fastighetsskötare i ett flerbostadshus; det framgår inte om det var huset där paret bodde.";
+  const legacyStory = /^(Barn till Bengt A\. Nilsson och Sara Britta Andersdotter enligt Ancestry-trädet|Familjens äldre släktblad markerar Johan Albin med bostad i Amerika)/;
+  p.story = [...new Set([summary,...(p.story || []).filter(text=>!legacyStory.test(text) && text !== summary)])];
+  const timeline = [["1935 och 1940","Belagd på Beechwood Flats, 1225 East 57th Street, enligt 1940 års folkräkning."],["1950","Belagd med Anna på 5707 South Dorchester Avenue."],["1955","Samma Dorchester-adress för Albin i det svenska arvskiftet och Chicagos telefonkatalog."]];
+  p.timeline = [...new Map([...(p.timeline || []),...timeline].map(row=>[JSON.stringify(row),row])).values()].sort((a,b)=>a[0].localeCompare(b[0],"sv"));
+  p.sources = [...new Set([...(p.sources || []),`USA:s folkräkning 1940, Chicago, ED 103-298, blad 5B, rader 43–44: ${CHICAGO_1940}`,`USA:s folkräkning 1950, Chicago, ED 103-615, blad 11, rader 20–21: ${CHICAGO_1950}`])];
+}
+function linkChicagoSpouses(){
+  const unit = UNITS.find(unit=>unit.id === "u_johan_albin_bengtsson");
+  if(!unit || !PEOPLE[CHICAGO_ALBIN_ID] || !PEOPLE[CHICAGO_ANNA_ID]) return;
+  if(unit.persons.length === 1 && unit.persons[0] === CHICAGO_ALBIN_ID && !UNITS.some(other=>other.persons.includes(CHICAGO_ANNA_ID))){
+    unit.persons.push(CHICAGO_ANNA_ID);
+  }
+  if(unit.persons.includes(CHICAGO_ALBIN_ID) && unit.persons.includes(CHICAGO_ANNA_ID)){
+    PARTNER[CHICAGO_ALBIN_ID] = CHICAGO_ANNA_ID;
+    PARTNER[CHICAGO_ANNA_ID] = CHICAGO_ALBIN_ID;
+    PERSON_TO_UNIT[CHICAGO_ANNA_ID] = unit.id;
+  }
+}
+function chicagoResidenceHTML(id, level){
+  if(id !== CHICAGO_ALBIN_ID && id !== CHICAGO_ANNA_ID) return "";
+  const heading = level === 2 ? "h2" : "h3";
+  const spouseId = id === CHICAGO_ANNA_ID ? CHICAGO_ALBIN_ID : CHICAGO_ANNA_ID;
+  const spouseName = id === CHICAGO_ANNA_ID ? "Johan Albin Bengtsson" : "Anna Benson";
+  const spouseSlug = id === CHICAGO_ANNA_ID ? "johan-albin-bengtsson" : "anna-benson";
+  const chicagoLink = PEOPLE[spouseId] ? `<a href="/personer/${spouseSlug}/#boendehistorik">Se ${spouseName}s boendehistorik</a>` : "";
+  if(level === 0) return `<div class="detail-section"><p class="panel-section-label">Boendehistorik</p><p><strong>Beechwood Flats</strong> · 1225 East 57th Street, Chicago (1935 och 1940).</p><p><strong>South Dorchester Avenue 5707</strong> · Chicago (1950).</p><p><a href="/personer/${id === CHICAGO_ALBIN_ID ? "johan-albin-bengtsson" : "anna-benson"}/#boendehistorik">Se karta, husfoto och källor</a></p></div>`;
+  return `<section class="detail-section" id="boendehistorik" aria-labelledby="boendehistorik-rubrik" style="scroll-margin-top:6rem">
+    <${heading} id="boendehistorik-rubrik">Boendehistorik i Chicago</${heading}>
+    <div class="detail-story">
+      <p><strong>1935 och 1940 · Beechwood Flats</strong><br>1225 East 57th Street, Hyde Park. Albin och Anna är skrivna här i <a href="${CHICAGO_1940}">1940 års folkräkning</a>, där båda uppgav att de bodde i samma hus 1935. <a href="https://libsysdigi.library.illinois.edu/oca/Books2007-10/chicagobluebooko/chicagobluebooko1914chic/chicagobluebooko1914chic.pdf#page=57">Chicago Blue Book 1914</a> anger Beechwood Flats på 1221–1225 East 57th Street.</p>
+      <p><a href="https://www.annualreviews.org/content/journals/10.1146/annurev.anthro.35.081705.123304">Se husfotot i Kent V. Flannerys artikel, figur 2, sidan 6</a>. <a href="https://www.scribd.com/document/634995198/Flannery-Kent-V-On-the-Resilience-of-Anthropological-Archaeology">Läsbar kopia av artikeln</a>. Fotot är odaterat och visar huset, inte paret.</p>
+      <figure style="margin:1rem 0">
+        <a href="https://www.loc.gov/resource/hhh.il0039.sheet/?sp=1" aria-label="Öppna hela kartbladet hos Library of Congress"><img src="/assets/maps/hyde-park-sanborn-1926.webp" alt="Kartskiss över kvarteret vid 57th Street mellan Woodlawn Avenue och Kimbark Avenue i Chicago" width="424" height="721" loading="lazy" decoding="async" style="display:block;width:100%;max-width:330px;height:auto;border-radius:8px"></a>
+        <figcaption style="margin-top:.5rem">Kvarteret på en kartskiss från Historic American Buildings Survey (1963), efter en Sanbornkarta från 1895, reviderad till 1926. Utsnittet visar kvarteret, inte portnumret.</figcaption>
+      </figure>
+      <p><strong>1950 · 5707 South Dorchester Avenue</strong><br>Albin och Anna är skrivna tillsammans här i <a href="${CHICAGO_1950}">1950 års folkräkning</a>. Anna uppgav samma bostad ett år tidigare. För Albin återkommer adressen i arvskiftet efter hans syster i januari 1955 och i <a href="https://tile.loc.gov/storage-services/public/gdcmassbookdig/usteledirec04837x/usteledirec04837x.pdf#page=58">Chicagos telefonkatalog i juni 1955</a>.</p>
+      ${chicagoLink ? `<p>${chicagoLink}</p>` : ""}
+    </div>
+  </section>`;
+}
+// END CHICAGO RESIDENCE RECORDS
+
+addChicagoResidenceRecords();
+
 const archiveBase = JSON.parse(JSON.stringify({people:PEOPLE,places:PLACES,units:UNITS}));
 const archiveBaseSets = [MOTHER_UNITS,MOTHER_MOTHER_UNITS,MOTHER_FATHER_UNITS,FATHER_UNITS,FATHER_MOTHER_UNITS,FATHER_FATHER_UNITS,DIRECT_UNITS,DIRECT_HEIRS].map(set=>[...set]);
 const knownSharedIds = {people:new Set(),places:new Set()};
@@ -746,7 +815,7 @@ function openPerson(id){
   document.getElementById('pSideBranchesWrap').style.display = siblings.length ? "" : "none";
   document.getElementById('pPlacePeopleWrap').style.display = "none";
   document.getElementById('pStoryLabel').textContent = "Livshistoria";
-  document.getElementById('pStory').innerHTML = (p.story||["Ännu inte utforskad."]).map(s=>`<p>${linkPersonNames(s)}</p>`).join("");
+  document.getElementById('pStory').innerHTML = (p.story||["Ännu inte utforskad."]).map(s=>`<p>${linkPersonNames(s)}</p>`).join("") + chicagoResidenceHTML(id, 0);
   const timeline = buildTimeline(p);
   document.getElementById('pTimelineLabel').textContent = "Livslinje";
   document.getElementById('pTimeline').innerHTML = timeline.map(([y,t])=>`<li><span class="tl-y">${escapeHtml(y)}</span><span class="tl-t">${linkPersonNames(t)}</span></li>`).join("");
@@ -1377,6 +1446,7 @@ function renderPersonDetail(id){
           <h3>Livslinje</h3>
           ${detailTimelineHTML(buildTimeline(p))}
         </section>
+        ${chicagoResidenceHTML(id, 3)}
         <section class="detail-section">
           <h3>Kopplade platser</h3>
           ${detailPlaceLinksForPerson(p)}
@@ -1419,7 +1489,8 @@ function renderPersonDetail(id){
     </div>`;
   detail.classList.add('open');
   refreshPageIcons();
-  detail.scrollIntoView({behavior:'smooth',block:'start'});
+  const anchor = location.hash === '#boendehistorik' ? detail.querySelector('#boendehistorik') : null;
+  (anchor || detail).scrollIntoView({behavior:anchor ? 'auto' : 'smooth',block:'start'});
   return true;
 }
 function factsFromPlace(place){
@@ -3905,6 +3976,8 @@ function applySharedSnapshot(snapshot){
   });
   applySharedDeletions(unavailable);
   applySharedDeletions(snapshot.deleted);
+  enrichChicagoAlbin();
+  linkChicagoSpouses();
   rebuildUnitIndexes();
   ensureRelationUnits();
   rebuildUnitIndexes();

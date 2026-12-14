@@ -25,12 +25,17 @@ function uniqueNames(values,primaryName=""){
 function personAliases(person){const explicit=Array.isArray(person?.aliases)?person.aliases:[];return uniqueNames(explicit.length?explicit:[person?.alt||""],person?.name);}
 function placeAliases(place){return uniqueNames(place?.aliases||[],place?.name);}
 
+// Evaluate only the curated historical record and renderer block, not the browser app.
+const chicagoResidenceCode = fs.readFileSync(new URL("app.js", ROOT), "utf8")
+  .split("// BEGIN CHICAGO RESIDENCE RECORDS")[1]?.split("// END CHICAGO RESIDENCE RECORDS")[0];
+if(!chicagoResidenceCode) throw new Error("Missing Chicago residence records");
 const code = fs.readFileSync(new URL("data.js", ROOT), "utf8") + "\n" +
   fs.readFileSync(new URL("emigrants.js", ROOT), "utf8") +
-  "\nglobalThis.__siteData = { PEOPLE, PLACES, PARTNER, DIRECT_HEIRS, EMIGRANT_BRANCHES };";
+  "\n" + chicagoResidenceCode + "\naddChicagoResidenceRecords();" +
+  "\nglobalThis.__siteData = { PEOPLE, PLACES, PARTNER, DIRECT_HEIRS, EMIGRANT_BRANCHES, chicagoResidenceHTML };";
 const context = {};
 vm.runInNewContext(code, context, {filename:"data.js"});
-const { PEOPLE, PLACES, PARTNER, EMIGRANT_BRANCHES } = context.__siteData;
+const { PEOPLE, PLACES, PARTNER, EMIGRANT_BRANCHES, chicagoResidenceHTML } = context.__siteData;
 
 function personSlug(id){
   const person = PEOPLE[id];
@@ -241,7 +246,7 @@ function personArticle(id){
   const story = person.story?.length ? person.story : ["Ännu inte utforskad."];
   const relations = [...(person.parents || []),PARTNER[id],...(person.children || [])].filter(Boolean);
   const emigrantLink = EMIGRANT_BRANCHES[id] ? `<section class="detail-section"><h2>Emigrantgren</h2><div class="detail-link-grid"><a class="detail-link-card" href="${emigrantUrl(id)}"><span class="detail-link-title">Öppna sekundärt släktträd</span><span class="detail-link-meta">${escapeHtml(EMIGRANT_BRANCHES[id].destinationCountry || "Emigrantarkivet")}</span></a></div></section>` : "";
-  return `<div class="detail-hero"><div><nav class="breadcrumbs" aria-label="Brödsmulor"><a href="/">Startsida</a><span>/</span><a href="/personarkiv/">Personarkiv</a><span>/</span><strong>${escapeHtml(person.name)}</strong></nav><p class="detail-kicker">Personsida</p><h1 class="detail-title">${escapeHtml(person.name)}</h1>${personAliases(person).length?`<p class="detail-name-aliases"><span>Även känd som</span> ${escapeHtml(personAliases(person).join(" · "))}</p>`:""}<p class="detail-subtitle">${escapeHtml([person.role,person.born ? `född ${person.born}`:"",person.died ? `avliden ${person.died}`:""].filter(Boolean).join(" · "))}</p><p class="detail-summary">${linkEntities(story[0])}</p></div><div class="detail-hero-side">${portraitHTML(person)}<div class="detail-actions"><a class="btn" href="${storyUrl(id)}">Berättelseläge</a></div></div></div><div class="detail-layout"><main class="detail-main"><section class="detail-section"><h2>Livshistoria</h2><div class="detail-story">${story.map(text=>`<p>${linkEntities(text)}</p>`).join("")}</div></section><section class="detail-section"><h2>Livslinje</h2>${timelineList(person.timeline || [])}</section><section class="detail-section"><h2>Bilder</h2>${gallerySection(person,true,id)}</section></main><aside class="detail-side"><section class="detail-section"><h2>Fakta</h2>${factsList(facts)}</section><section class="detail-section"><h2>Familjerelationer</h2>${listLinks(relations,"Inga relationer inlagda ännu.")}</section>${emigrantLink}</aside></div>`;
+  return `<div class="detail-hero"><div><nav class="breadcrumbs" aria-label="Brödsmulor"><a href="/">Startsida</a><span>/</span><a href="/personarkiv/">Personarkiv</a><span>/</span><strong>${escapeHtml(person.name)}</strong></nav><p class="detail-kicker">Personsida</p><h1 class="detail-title">${escapeHtml(person.name)}</h1>${personAliases(person).length?`<p class="detail-name-aliases"><span>Även känd som</span> ${escapeHtml(personAliases(person).join(" · "))}</p>`:""}<p class="detail-subtitle">${escapeHtml([person.role,person.born ? `född ${person.born}`:"",person.died ? `avliden ${person.died}`:""].filter(Boolean).join(" · "))}</p><p class="detail-summary">${linkEntities(story[0])}</p></div><div class="detail-hero-side">${portraitHTML(person)}<div class="detail-actions"><a class="btn" href="${storyUrl(id)}">Berättelseläge</a></div></div></div><div class="detail-layout"><main class="detail-main"><section class="detail-section"><h2>Livshistoria</h2><div class="detail-story">${story.map(text=>`<p>${linkEntities(text)}</p>`).join("")}</div></section><section class="detail-section"><h2>Livslinje</h2>${timelineList(person.timeline || [])}</section>${chicagoResidenceHTML(id, 2)}<section class="detail-section"><h2>Bilder</h2>${gallerySection(person,true,id)}</section></main><aside class="detail-side"><section class="detail-section"><h2>Fakta</h2>${factsList(facts)}</section><section class="detail-section"><h2>Familjerelationer</h2>${listLinks(relations,"Inga relationer inlagda ännu.")}</section>${emigrantLink}</aside></div>`;
 }
 function placeMatchesPerson(place, person){
   const haystack = [person.place,...(person.facts || []).flat(),...(person.story || []),...(person.timeline || []).flat()].filter(Boolean).join(" ").toLocaleLowerCase("sv");
