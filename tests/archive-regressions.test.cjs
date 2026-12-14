@@ -645,3 +645,25 @@ test('Beechwood Flats is sourced and linked from the two historical person recor
   assert.equal(ctx.PEOPLE[anna],undefined);
   assert.doesNotMatch(ctx.chicagoResidenceHTML(albin,3),/anna-benson\/#boendehistorik/);
 });
+
+test('American photo evidence keeps portraits and photo leads separate', () => {
+  const block = app.split('// BEGIN EMIGRANT PHOTO EVIDENCE')[1].split('// END EMIGRANT PHOTO EVIDENCE')[0];
+  const ctx=vm.createContext({escapeHtml:value=>String(value).replaceAll('&','&amp;')});
+  vm.runInContext(block,ctx);
+  const dwight = 'dwight_william_bischel_1928', elinor = 'elinor_liane_bischel_1932';
+  for(const [id,slug] of [[dwight,'dwight-william-bischel'],[elinor,'elinor-liane-bischel']]){
+    const html = fs.readFileSync(path.join(root,'emigranter','nils-johan-bengtsson','personer',slug,'index.html'),'utf8');
+    assert.ok(html.includes(ctx.emigrantPhotoEvidenceHTML(id,2)));
+    assert.match(ctx.emigrantPhotoEvidenceHTML(id,3),/<img[^>]+src="\/assets\/emigranter\//);
+    const image=ctx.emigrantPhotoEvidence(id).image;
+    assert.equal(fs.readFileSync(path.join(root,'assets','emigranter',image)).subarray(0,2).toString('hex'),'ffd8');
+  }
+  for(const id of ['alice_victoria_benson_bischel_1902','edna_benson_weltner_1905','esther_benson_sholeen_1896']){
+    assert.match(ctx.emigrantPhotoEvidenceHTML(id,3),/Fotot har inte granskats/);
+    assert.doesNotMatch(ctx.emigrantPhotoEvidenceHTML(id,3),/<img/);
+  }
+  assert.match(ctx.emigrantPhotoEvidenceHTML('carl_richard_sholeen_1928',3),/tredje från vänster/);
+  assert.doesNotMatch(ctx.emigrantPhotoEvidenceHTML('carl_richard_sholeen_1928',3),/<img/);
+  assert.equal(ctx.emigrantPhotoEvidenceHTML('another-person',3),'');
+  assert.deepEqual(copy(ctx.emigrantPhotoTimeline({timeline:[['1928','Birth'],['1950','Later']]},dwight)).map(row=>row[0]),['1928','1946','1950']);
+});

@@ -1753,6 +1753,82 @@ function emigrantRelativeLinksHTML(branch,ids,emptyText){
   if(!ids.length) return `<p class="detail-empty">${escapeHtml(emptyText)}</p>`;
   return `<div class="emigrant-descendant-list">${ids.map(id=>emigrantPersonLinkHTML(branch,id,"emigrant-descendant")).join("")}</div>`;
 }
+// BEGIN EMIGRANT PHOTO EVIDENCE
+const BISCHEL_MEMORIAL = "https://www.tributearchive.com/obituaries/12132939/dwight-william-bischel";
+const BENSON_FAMILY_PHOTO_LEAD = {
+  title:"Familjefoto omkring 1928",
+  text:"En anhörig skriver i minnesboken för Dwight Bischel att han har ett foto där systrarna Alice, Edna och Esther håller sina spädbarn, Dwight Bischel, Edward Weltner och Carl Richard Sholeen. Fotot har inte granskats. Uppgiften är ett bildspår, inte en publicerad bild eller ett belagt fotodatum.",
+  links:[["Minnesboken, kommentar från april 2020",BISCHEL_MEMORIAL]]
+};
+const EMIGRANT_PHOTO_EVIDENCE = {
+  dwight_william_bischel_1928:{
+    title:"Skolporträtt från 1946",
+    image:"dwight-bischel-skolportratt.jpg", width:385, height:504,
+    caption:"Dwight Bischel, Centralia 1946, tryckt s. 17. Bay County Library System.",
+    text:"Dwight gick på Bay City Central High School i Michigan. Hans namn står under porträttet i avgångsklassens årsbok från 1946. Familjen hade flyttat från Chicago till Bay City under krigsåren enligt Scouting Americas historik.",
+    timeline:["1946","Namngiven i avgångsklassen vid Bay City Central High School, Michigan."],
+    links:[["Årsboken, PDF-sida 21","https://www.baycountylibrary.org/media/document/1454#page=21"],["Scouting Americas historik","https://noac.oa-scouting.org/history/dwight-bischel-wab-book"],["Brevspår 1968, Georgetown University","https://findingaids.library.georgetown.edu/repositories/15/archival_objects/1251333"]]
+  },
+  elinor_liane_bischel_1932:{
+    title:"Skolporträtt från 1949",
+    image:"elinor-bischel-skolportratt.jpg", width:385, height:516,
+    caption:"Elinor Bischel, Centralia 1949, tryckt s. 25. Bay County Library System.",
+    text:"Elinor Bischel finns i samma skolas årsbok från 1949, både som elev, som reporter för årsboken och i skolans dramasektion. Namnet, orten och att brodern Dwight gick på samma skola stöder starkt identifieringen. Årsboken anger inte mellannamnet Liane.",
+    timeline:["1949","Starkt identifierad i årsboken för Bay City Central High School, där hon var reporter och deltog i skolans drama."],
+    links:[["Porträttet, PDF-sida 29","https://www.baycountylibrary.org/media/document/1457#page=29"],["Årsbokens redaktion, PDF-sida 6","https://www.baycountylibrary.org/media/document/1457#page=6"],["Dramasektionen, PDF-sidor 94–96","https://www.baycountylibrary.org/media/document/1457#page=94"]]
+  },
+  adolph_e_weltner:{
+    title:"Porträtt i Monthly Bank News 1939",
+    text:"Adolph porträtterades som artikelförfattare i juni 1939. Bilden finns längst ner till höger på sidan och författarpresentationen nämner hans investeringsfirma i Kansas City.",
+    timeline:["1939","Porträtteras som artikelförfattare i Monthly Bank News."],
+    links:[["Se porträttet i Monthly Bank News, s. 15","https://fraser.stlouisfed.org/files/docs/publications/monthlybanknews/monthlybanknews_193906.pdf#page=15"]]
+  },
+  carl_richard_sholeen_1928:{
+    title:"Arkivfoto vid University of Chicago",
+    text:"Carl Richard står tredje från vänster på Bruce Powells foto vid överlämnandet av sex kilskriftstavlor till Oriental Institute. Bildtexten namnger honom som ordförande för Geographic Society of Chicago. Bilden publicerades vintern 2000.",
+    timeline:["2000","Namnges som ordförande för Geographic Society of Chicago i en bildtext i News & Notes."],
+    links:[["Se gruppfotot i News & Notes nr 164, s. 10","https://isac-assets.s3.amazonaws.com/isac-publications/nn164.pdf?VersionId=Adr3bzXy8WMUhY2OkSMg2VH9VxCY934H#page=10"]]
+  },
+  edward_b_weltner_1928:{
+    title:"Porträtt på minnessidan",
+    text:"Begravningsbyråns minnessida har ett namngivet porträtt av Edward och anger Adolph E. Weltner och Edna Benson Weltner som hans föräldrar.",
+    links:[["Se porträttet hos Muehlebach Funeral Care","https://www.muehlebachchapel.com/obituaries/edward-b-weltner"]]
+  },
+  lucille_erdmann_sholeen_1922:{
+    title:"Porträtt i SouthtownStar",
+    text:"Dödsrunan från januari 2015 har ett porträtt av Lucille Erdmann Sholeen och bekräftar hennes vigsel med Carl Sholeen 1949.",
+    links:[["Se porträttet och dödsrunan","https://www.legacy.com/us/obituaries/daily-southtown/name/lucille-sholeen-obituary?id=23468139"]]
+  },
+  alice_victoria_benson_bischel_1902:BENSON_FAMILY_PHOTO_LEAD,
+  edna_benson_weltner_1905:BENSON_FAMILY_PHOTO_LEAD,
+  esther_benson_sholeen_1896:BENSON_FAMILY_PHOTO_LEAD
+};
+function emigrantPhotoEvidence(id){
+  return Object.prototype.hasOwnProperty.call(EMIGRANT_PHOTO_EVIDENCE,id) ? EMIGRANT_PHOTO_EVIDENCE[id] : null;
+}
+function emigrantPhotoTimeline(person,id){
+  const timeline = person.timeline || [], event = emigrantPhotoEvidence(id)?.timeline;
+  if(!event) return timeline;
+  const year = Number(event[0]);
+  const after = timeline.findIndex(([date])=>Number(String(date).match(/\b\d{4}\b/)?.[0]) > year);
+  return after < 0 ? [...timeline,event] : [...timeline.slice(0,after),event,...timeline.slice(after)];
+}
+function emigrantPhotoEvidenceHTML(id, level){
+  const record=emigrantPhotoEvidence(id);
+  if(!record) return "";
+  const heading=level === 2 ? "h2" : "h3";
+  const imageURL=record.image ? `/assets/emigranter/${record.image}` : "";
+  return `<section class="detail-section" id="fotofynd" aria-labelledby="fotofynd-rubrik" style="scroll-margin-top:6rem">
+    <${heading} id="fotofynd-rubrik">${escapeHtml(record.title)}</${heading}>
+    <div class="detail-story">
+${imageURL ? `      <figure style="margin:1rem 0"><a href="${imageURL}" aria-label="Öppna skolporträttet i full storlek"><img src="${imageURL}" alt="${escapeHtml(record.caption)}" width="${record.width}" height="${record.height}" loading="lazy" decoding="async" style="display:block;width:100%;max-width:290px;height:auto;border-radius:8px"></a><figcaption style="margin-top:.5rem">${escapeHtml(record.caption)}</figcaption></figure>` : ""}
+      <p>${escapeHtml(record.text)}</p>
+      <ul class="evidence-list">${record.links.map(([label,url])=>`<li><a href="${escapeHtml(url)}">${escapeHtml(label)}</a></li>`).join("")}</ul>
+    </div>
+  </section>`;
+}
+// END EMIGRANT PHOTO EVIDENCE
+
 function renderEmigrantPersonDetail(branchId,personId){
   const branch = EMIGRANT_BRANCHES[branchId];
   const person = branch?.people?.[personId];
@@ -1777,8 +1853,9 @@ function renderEmigrantPersonDetail(branchId,personId){
   </div><div class="detail-hero-side">${personPortraitHTML(person,"detail-photo",`Porträtt av ${person.name}`,"eager")}<div class="detail-actions"><a class="btn" href="${escapeHtml(emigrantPath(branchId))}" data-open-emigrant="${escapeHtml(branchId)}">Visa hela emigrantgrenen</a>${shareButtonHTML({title:person.name,text:`Läs om ${person.name} i ${root.name}s emigrantgren.`,path,restricted:person.isLiving === true})}<button class="btn" type="button" data-print-page>Skriv ut</button></div></div></div>
   <div class="detail-layout"><main class="detail-main">
     <section class="detail-section"><h3>Livshistoria</h3><div class="detail-story">${(person.story?.length ? person.story : [description]).map(text=>`<p>${escapeHtml(text)}</p>`).join("")}</div></section>
-    <section class="detail-section"><h3>Livslinje</h3>${detailTimelineHTML(person.timeline || [])}</section>
-    <section class="detail-section"><h3>Bilder och dokument</h3>${detailImagesHTML(person,true)}</section>
+    <section class="detail-section"><h3>Livslinje</h3>${detailTimelineHTML(emigrantPhotoTimeline(person,personId))}</section>
+    ${emigrantPhotoEvidenceHTML(personId,3)}
+    ${!emigrantPhotoEvidence(personId) || person.photo || person.images?.length ? `<section class="detail-section"><h3>Bilder och dokument</h3>${detailImagesHTML(person,true)}</section>` : ""}
     <section class="detail-section"><h3>Källor</h3>${detailEvidenceHTML(person.sources || [],"source")}</section>
     <section class="detail-section"><h3>Osäkerheter</h3>${detailEvidenceHTML(person.uncertainties || [],"uncertain")}</section>
   </main><aside class="detail-side">
@@ -1788,7 +1865,9 @@ function renderEmigrantPersonDetail(branchId,personId){
     <section class="detail-section"><h3>Make eller maka</h3>${emigrantRelativeLinksHTML(branch,relatives.partners,"Ingen make eller maka är säkert inlagd.")}</section>
     <section class="detail-section"><h3>Barn</h3>${emigrantRelativeLinksHTML(branch,relatives.children,"Inga säkert kopplade barn är inlagda.")}</section>
   </aside></div>`;
-  detail.classList.add('open'); refreshPageIcons(); detail.scrollIntoView({behavior:'smooth',block:'start'}); return true;
+  detail.classList.add('open'); refreshPageIcons();
+  const anchor = location.hash === '#fotofynd' ? detail.querySelector('#fotofynd') : null;
+  (anchor || detail).scrollIntoView({behavior:anchor ? 'auto' : 'smooth',block:'start'}); return true;
 }
 function buildRelationshipGraph(people=PEOPLE, partners=PARTNER){
   const graph = Object.fromEntries(Object.keys(people || {}).map(id=>[id,[]]));
