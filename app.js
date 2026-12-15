@@ -1755,11 +1755,23 @@ function emigrantRelativeLinksHTML(branch,ids,emptyText){
 }
 // BEGIN EMIGRANT PHOTO EVIDENCE
 const BISCHEL_MEMORIAL = "https://www.tributearchive.com/obituaries/12132939/dwight-william-bischel";
-const BENSON_FAMILY_PHOTO_LEAD = {
-  title:"Familjefoto omkring 1928",
-  text:"En anhörig skriver i minnesboken för Dwight Bischel att han har ett foto där systrarna Alice, Edna och Esther håller sina spädbarn, Dwight Bischel, Edward Weltner och Carl Richard Sholeen. Fotot har inte granskats. Uppgiften är ett bildspår, inte en publicerad bild eller ett belagt fotodatum.",
-  links:[["Minnesboken, kommentar från april 2020",BISCHEL_MEMORIAL]]
-};
+const BENSON_FAMILY_PHOTO_IDS = new Set([
+  "ida_johnson_benson_1867", "esther_benson_sholeen_1896", "edna_benson_weltner_1905",
+  "alice_victoria_benson_bischel_1902", "carl_richard_sholeen_1928",
+  "edward_b_weltner_1928", "dwight_william_bischel_1928"
+]);
+function emigrantBensonFamilyPhotoHTML(id, level){
+  if(!BENSON_FAMILY_PHOTO_IDS.has(id)) return "";
+  const heading = level === 2 ? "h2" : "h3";
+  const imageURL = "/assets/emigranter/benson-familjen-chicago-omkring-1929.jpg";
+  return `<section class="detail-section" id="benson-familjefoto" aria-labelledby="benson-familjefoto-rubrik" style="scroll-margin-top:6rem">
+    <${heading} id="benson-familjefoto-rubrik">Familjefoto i Chicago, troligen 1929</${heading}>
+    <figure style="margin:1rem 0">
+      <a href="${imageURL}" aria-label="Öppna familjefotot i full storlek"><img src="${imageURL}" alt="Ida och Hilda står på varsin sida om Esther, Edna och Alice, som håller var sitt barn." width="1400" height="1050" loading="lazy" decoding="async" style="display:block;width:100%;height:auto;border-radius:8px"></a>
+      <figcaption style="margin-top:.5rem">Från vänster: Ida Benson, Esther med Carl Richard Sholeen, Edna med Edward Weltner, Alice med Dwight Bischel och Hilda, Idas syster. Enligt Todd Sholeen togs bilden vid familjens hem på Woodlawn i Chicago, troligen 1929. Bild: Sholeenfamiljens samling. Personerna identifierade av Todd Sholeen.</figcaption>
+    </figure>
+  </section>`;
+}
 const EMIGRANT_PHOTO_EVIDENCE = {
   dwight_william_bischel_1928:{
     title:"Skolporträtt från 1946",
@@ -1799,9 +1811,7 @@ const EMIGRANT_PHOTO_EVIDENCE = {
     text:"Dödsrunan från januari 2015 har ett porträtt av Lucille Erdmann Sholeen och bekräftar hennes vigsel med Carl Sholeen 1949.",
     links:[["Se porträttet och dödsrunan","https://www.legacy.com/us/obituaries/daily-southtown/name/lucille-sholeen-obituary?id=23468139"]]
   },
-  alice_victoria_benson_bischel_1902:BENSON_FAMILY_PHOTO_LEAD,
-  edna_benson_weltner_1905:BENSON_FAMILY_PHOTO_LEAD,
-  esther_benson_sholeen_1896:BENSON_FAMILY_PHOTO_LEAD
+
 };
 function emigrantPhotoEvidence(id){
   return Object.prototype.hasOwnProperty.call(EMIGRANT_PHOTO_EVIDENCE,id) ? EMIGRANT_PHOTO_EVIDENCE[id] : null;
@@ -1859,7 +1869,8 @@ function renderEmigrantPersonDetail(branchId,personId){
     <section class="detail-section"><h3>Livshistoria</h3><div class="detail-story">${(person.story?.length ? person.story : [description]).map(text=>`<p>${escapeHtml(text)}</p>`).join("")}</div></section>
     <section class="detail-section"><h3>Livslinje</h3>${detailTimelineHTML(emigrantPhotoTimeline(person,personId))}</section>
     ${emigrantPhotoEvidenceHTML(personId,3)}
-    ${!emigrantPhotoEvidence(personId) || person.photo || person.images?.length ? `<section class="detail-section"><h3>Bilder och dokument</h3>${detailImagesHTML(person,true)}</section>` : ""}
+    ${emigrantBensonFamilyPhotoHTML(personId,3)}
+    ${(!emigrantPhotoEvidence(personId) && !BENSON_FAMILY_PHOTO_IDS.has(personId)) || person.photo || person.images?.length ? `<section class="detail-section"><h3>Bilder och dokument</h3>${detailImagesHTML(person,true)}</section>` : ""}
     <section class="detail-section"><h3>Källor</h3>${detailEvidenceHTML(person.sources || [],"source")}${emigrantSourceLinksHTML(person.sourceLinks)}</section>
     <section class="detail-section"><h3>Osäkerheter</h3>${detailEvidenceHTML(person.uncertainties || [],"uncertain")}</section>
   </main><aside class="detail-side">
@@ -1870,7 +1881,7 @@ function renderEmigrantPersonDetail(branchId,personId){
     <section class="detail-section"><h3>Barn</h3>${emigrantRelativeLinksHTML(branch,relatives.children,"Inga säkert kopplade barn är inlagda.")}</section>
   </aside></div>`;
   detail.classList.add('open'); refreshPageIcons();
-  const anchor = location.hash === '#fotofynd' ? detail.querySelector('#fotofynd') : null;
+  const anchor = ['#fotofynd','#benson-familjefoto'].includes(location.hash) ? detail.querySelector(location.hash) : null;
   (anchor || detail).scrollIntoView({behavior:anchor ? 'auto' : 'smooth',block:'start'}); return true;
 }
 function buildRelationshipGraph(people=PEOPLE, partners=PARTNER){

@@ -646,7 +646,7 @@ test('Beechwood Flats is sourced and linked from the two historical person recor
   assert.doesNotMatch(ctx.chicagoResidenceHTML(albin,3),/anna-benson\/#boendehistorik/);
 });
 
-test('American photo evidence keeps portraits and photo leads separate', () => {
+test('American photo evidence keeps portraits and the Benson family photograph separate', () => {
   const block = app.split('// BEGIN EMIGRANT PHOTO EVIDENCE')[1].split('// END EMIGRANT PHOTO EVIDENCE')[0];
   const ctx=vm.createContext({escapeHtml:value=>String(value).replaceAll('&','&amp;')});
   vm.runInContext(block,ctx);
@@ -658,10 +658,17 @@ test('American photo evidence keeps portraits and photo leads separate', () => {
     const image=ctx.emigrantPhotoEvidence(id).image;
     assert.equal(fs.readFileSync(path.join(root,'assets','emigranter',image)).subarray(0,2).toString('hex'),'ffd8');
   }
-  for(const id of ['alice_victoria_benson_bischel_1902','edna_benson_weltner_1905','esther_benson_sholeen_1896']){
-    assert.match(ctx.emigrantPhotoEvidenceHTML(id,3),/Fotot har inte granskats/);
-    assert.doesNotMatch(ctx.emigrantPhotoEvidenceHTML(id,3),/<img/);
+  const slugs = ['ida-johnson-benson','esther-benson-sholeen','edna-benson-weltner','alice-victoria-benson-bischel','carl-richard-sholeen','edward-b-weltner','dwight-william-bischel'];
+  for(const slug of slugs){
+    const html = fs.readFileSync(path.join(root,'emigranter','nils-johan-bengtsson','personer',slug,'index.html'),'utf8');
+    assert.match(html,/id="benson-familjefoto"/);
+    assert.match(html,/Woodlawn i Chicago/);
+    assert.match(html,/Sholeenfamiljens samling/);
+    assert.doesNotMatch(html,/Fotot har inte granskats/);
   }
+  assert.equal(ctx.emigrantBensonFamilyPhotoHTML('another-person',2),'');
+  assert.match(ctx.emigrantBensonFamilyPhotoHTML(dwight,3),/<h3.*troligen 1929/);
+  assert.equal(fs.readFileSync(path.join(root,'assets','emigranter','benson-familjen-chicago-omkring-1929.jpg')).subarray(0,2).toString('hex'),'ffd8');
   assert.match(ctx.emigrantPhotoEvidenceHTML('carl_richard_sholeen_1928',3),/tredje från vänster/);
   assert.doesNotMatch(ctx.emigrantPhotoEvidenceHTML('carl_richard_sholeen_1928',3),/<img/);
   assert.equal(ctx.emigrantPhotoEvidenceHTML('another-person',3),'');
