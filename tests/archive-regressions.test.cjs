@@ -691,3 +691,31 @@ test('American person cards show primary links without adding speculative relati
   assert.match(john, /Wheeler-Stefoniak/);
   assert.doesNotMatch(john, /Derek|Gregg/);
 });
+
+test('Nygård contextual archive records preserve cautious provenance and primary source links',()=>{
+  const farm=fs.readFileSync(path.join(root,'gardar/nygard/index.html'),'utf8');
+  const marten=fs.readFileSync(path.join(root,'personer/marten-andersson/index.html'),'utf8');
+  const vala=fs.readFileSync(path.join(root,'gardar/wahlagarden-valagarden-jon-nilsgard/index.html'),'utf8');
+  const klock=fs.readFileSync(path.join(root,'gardar/klockaregarden/index.html'),'utf8');
+  const karl=fs.readFileSync(path.join(root,'personer/karl-oskar-bengtsson/index.html'),'utf8');
+  assert.match(farm,/M70-12:1/);
+  assert.match(farm,/ca 1703/);
+  assert.match(farm,/ca 1706/);
+  assert.match(farm,/NMA\.0088209/);
+  assert.match(farm,/NMA\.0088210/);
+  assert.match(farm,/C0011624_00105/);
+  assert.match(farm,/8 februari 1719/);
+  assert.match(farm,/inte belägg för Mårtens födelsehus/);
+  assert.match(marten,/href="\/gardar\/nygard\/"/);
+  assert.match(marten,/nygard-boberg-0088210\.jpg/);
+  assert.match(vala,/61058519/);
+  assert.match(vala,/Ingen personrad/);
+  assert.match(klock,/M1:305/);
+  assert.match(karl,/QVSL-XQWV/);
+  assert.match(karl,/2724221/);
+  assert.match(karl,/inte säkert identifierad/);
+  for(const name of ['nygard-1721-blad-1.jpg','nygard-1721-blad-2.jpg','nygard-boberg-0088209.jpg','nygard-boberg-0088210.jpg']) {
+    assert.ok(fs.existsSync(path.join(root,'assets',name)),name);
+    assert.match(farm,new RegExp(name.replace('.','\\.')));
+  }
+});
