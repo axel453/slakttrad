@@ -719,3 +719,15 @@ test('Nygård contextual archive records preserve cautious provenance and primar
     assert.match(farm,new RegExp(name.replace('.','\\.')));
   }
 });
+
+test('Valagården 1706 names original-source holders without assigning family relationships',()=>{
+  const html=fs.readFileSync(path.join(root,'gardar/wahlagarden-valagarden-jon-nilsgard/index.html'),'utf8');
+  assert.match(html,/Swen Andersson/);
+  assert.match(html,/Anders Persson/);
+  assert.match(html,/preliminärt läst/);
+  assert.match(html,/arkivkopia.se-lms-M70-15.1/);
+  assert.match(html,/valagarden-1706-original.jpg/);
+  assert.match(html,/valagarden-1706-abor.jpg/);
+  assert.doesNotMatch(html,/De kan vara de två åborna 1706/);
+  assert.match(html,/ingen släktkoppling till .*Mårten Andersson.* är belagd/);
+});
