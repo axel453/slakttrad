@@ -1142,9 +1142,22 @@ appendUniqueArchiveDetails(valagardenArchive,{
   sources:[vala1706Source],
   uncertainties:["Originalet 1706 ger en säker gårdsanknytning för Swen Andersson, inte säker identifikation av hans familjerelationer. Den andra åbons patronym är preliminärt läst som Persson."]
 });
-valagardenArchive.images=[...(valagardenArchive.images||[]),
+// Fixed, cited public historical material belongs beside the editable family photos.
+// Keeping it separate prevents an older shared place row from masking the source archive.
+valagardenArchive.archiveImages=[
   {src:"/assets/valagarden-1706-original.jpg",caption:"Träslövs by 1706, originalblad 1, M70-15:1. Lantmäteristyrelsens arkiv, Arkivkopia/Internet Archive.",category:"document"},
-  {src:"/assets/valagarden-1706-abor.jpg",caption:"Utsnitt ur Circumstantia litt. a, M70-15:1 (1706). Swen Andersson och Anders Persson (preliminär läsning av andra patronymet). Utsnitt av originalet.",category:"document"}
+  {src:"/assets/valagarden-1706-abor.jpg",caption:"Utsnitt ur Circumstantia litt. a, M70-15:1 (1706). Swen Andersson och Anders Persson (preliminär läsning av andra patronymet). Utsnitt av originalet.",category:"document"},
+  {src:"/assets/maps/valagarden/1706-traslov-nr-5-valagarden.jpg",caption:"1706 – Träslöv nr 5. Kartutsnitt över Valagårdens äldre gårdsmiljö, M70-15:1. Pär Connelid, Varbergs kommun, figur 2, PDF-sida 7.",category:"document"},
+  {src:"/assets/maps/valagarden/1807-traslovs-utmark.jpg",caption:"1807 – Träslövs utmark, separat storskifteskarta. Pär Connelid, Varbergs kommun, figur 4, PDF-sida 9. Visar utmarken, inte en identifierad gårdsbyggnad.",category:"document"},
+  {src:"/assets/maps/valagarden/1808-storskifte-traslov-kartblad-1.jpg",caption:"1808 – Storskifte i Träslöv nr 1–19, kartblad 1 (skannad sida 1 av 10). Lantmäteristyrelsens arkiv M70-15:3. Historiskt kartmaterial; Valagårdens exakta läge är inte fastställt på bladet.",category:"document"},
+  {src:"/assets/maps/valagarden/1808-storskifte-traslov-kartblad-2.jpg",caption:"1808 – Storskifte i Träslöv nr 1–19, kartblad 2 (skannad sida 2 av 10). Lantmäteristyrelsens arkiv M70-15:3. Historiskt kartmaterial; Valagårdens exakta läge är inte fastställt på bladet.",category:"document"},
+  {src:"/assets/maps/valagarden/1808-storskifte-traslov-kartblad-3.jpg",caption:"1808 – Storskifte i Träslöv nr 1–19, kartblad 3 (skannad sida 3 av 10). Lantmäteristyrelsens arkiv M70-15:3. Historiskt kartmaterial; Valagårdens exakta läge är inte fastställt på bladet.",category:"document"},
+  {src:"/assets/maps/valagarden/1808-storskifte-traslov-kartblad-4.jpg",caption:"1808 – Storskifte i Träslöv nr 1–19, kartblad 4 (skannad sida 4 av 10). Lantmäteristyrelsens arkiv M70-15:3. Historiskt kartmaterial; Valagårdens exakta läge är inte fastställt på bladet.",category:"document"},
+  {src:"/assets/maps/valagarden/1808-storskifte-traslov-kartblad-5.jpg",caption:"1808 – Storskifte i Träslöv nr 1–19, kartblad 5 (skannad sida 5 av 10). Lantmäteristyrelsens arkiv M70-15:3. Historiskt kartmaterial; Valagårdens exakta läge är inte fastställt på bladet.",category:"document"},
+  {src:"/assets/maps/valagarden/1839-1840-nedregardens-gardslagen.jpg",caption:"1839–40 – Gårdslägen vid Nedregården. Utsnitt ur renritad laga skifteskarta, Pär Connelid, Varbergs kommun, figur 5, PDF-sida 10. Visar Nedregården, inte Valagården.",category:"document"},
+  {src:"/assets/maps/valagarden/1839-1840-traslovs-kyrkby-laga-skifte.jpg",caption:"1839–40 – Laga skifte i Träslövs kyrkby, fältoriginal 13-trä-80. Pär Connelid, Varbergs kommun, figur 7, PDF-sida 12. Träslöv nr 5:s enskilda gårdslägen är inte utpekade.",category:"document"},
+  {src:"/assets/maps/valagarden/1839-1840-traslov-digitaliserad-karta.jpg",caption:"1839–40 – Åkrar och bebyggelse i Träslöv: utredningens digitaliserade tolkning av skifteskartan, Pär Connelid, Varbergs kommun, figur 8, PDF-sida 12. Modern tolkning, inte originalkarta.",category:"document"},
+  {src:"/assets/maps/valagarden/nedregarden-dronarbild-fem-gardslagen.jpg",caption:"Nedregården – drönarfoto med fem äldre gårdslägen. Pär Connelid, Varbergs kommun, figur 6, PDF-sida 11. Miljöbild av Nedregården, inte foto av Valagården.",category:"place"}
 ];
 valagardenArchive.timeline.sort((a,b)=>a[0].localeCompare(b[0],"sv"));
 

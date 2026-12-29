@@ -731,3 +731,29 @@ test('Valagården 1706 names original-source holders without assigning family re
   assert.doesNotMatch(html,/De kan vara de två åborna 1706/);
   assert.match(html,/ingen släktkoppling till .*Mårten Andersson.* är belagd/);
 });
+
+test('Valagården public source gallery survives an older shared row without replacing its family photo',()=>{
+  const dataContext=vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(root,'data.js'),'utf8')+'\nglobalThis.vala=PLACES.find(place=>place.id==="wahlagarden");',dataContext);
+  const vala=copy(dataContext.vala);
+  const archive=vala.archiveImages;
+  assert.equal(archive.length,13);
+  const ctx=appContext(snapshot({},[],[vala]));
+  ctx.PERSON_PLACEHOLDER='/assets/person-placeholder.svg';
+  vm.runInContext("const IMAGE_CATEGORY_LABELS={person:'Personporträtt',document:'Dokument',object:'Föremål',place:'Gård eller plats'};",ctx);
+  loadFunctions(ctx,app,['normalizeImageCategory','inferImageCategory','imagePersonIds','parseImageValue','normalizedImages']);
+  ctx.applySharedSnapshot(snapshot({},[],[{id:'wahlagarden',name:vala.name,visibility:'public',images:[{src:'/family.jpg',caption:'Valagården sep 2024'},archive[0]]}]));
+  const sharedPlace=ctx.PLACES.find(row=>row.id==='wahlagarden');
+  const rows=copy(ctx.normalizedImages(sharedPlace));
+  assert.equal(rows.length,14);
+  assert.equal(rows[0].src,'/family.jpg');
+  assert.equal(rows.filter(row=>row.src===archive[0].src).length,1);
+  const farm=fs.readFileSync(path.join(root,'gardar/wahlagarden-valagarden-jon-nilsgard/index.html'),'utf8');
+  const gallery=fs.readFileSync(path.join(root,'galleri/index.html'),'utf8');
+  for(const image of archive){
+    assert.ok(fs.existsSync(path.join(root,image.src)), image.src);
+    assert.ok(farm.includes(image.src),image.src);
+    assert.ok(gallery.includes(image.src),image.src);
+  }
+  assert.match(farm,/Miljöbild av Nedregården, inte foto av Valagården/);
+});
