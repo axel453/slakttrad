@@ -757,3 +757,35 @@ test('Valagården public source gallery survives an older shared row without rep
   }
   assert.match(farm,/Miljöbild av Nedregården, inte foto av Valagården/);
 });
+
+test('Valagården family residence timeline separates evidence and proposed ancestors',()=>{
+  const dataContext=vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(root,'data.js'),'utf8')+'\nglobalThis.vala=PLACES.find(place=>place.id==="wahlagarden");globalThis.people=PEOPLE;globalThis.direct=DIRECT_HEIRS;globalThis.refresh=applyValagardenResearch20261231;',dataContext);
+  const {vala,people,direct}=dataContext;
+  assert.equal(people.marten_andersson_1701.parents.length,0);
+  assert.equal(people.anders_persson_valagarden.children.length,0);
+  assert.equal(people.karin_borgesdotter_valagarden.children.length,0);
+  assert.ok(!direct.has('borge_nilsson_valagarden'));
+  assert.ok(!direct.has('karin_borgesdotter_valagarden'));
+  assert.ok(!direct.has('anders_persson_valagarden'));
+  assert.match(vala.residenceTimeline[0][1],/Mårten Andersson/);
+  assert.match(vala.residenceTimeline.at(-1)[0],/nutid/);
+  assert.ok(vala.residenceTimeline.every(([,line])=>!line.includes('Börge Andersson')&&!line.includes('Anders Larsson')&&!line.includes('Sven Andersson')));
+  assert.match(vala.possibleFamilyResidenceTimeline[0][1],/inte bevisat/);
+  const copyBefore=JSON.stringify(vala.residenceTimeline);
+  vala.story=['Äldre redigerad berättelse']; vala.facts=[]; vala.timeline=[]; vala.sources=[];
+  dataContext.refresh();dataContext.refresh();
+  assert.ok(vala.story.includes('Äldre redigerad berättelse'));
+  assert.equal(vala.story.filter(line=>line.includes('första säkra mantalsposten')).length,1);
+  assert.equal(JSON.stringify(vala.residenceTimeline),copyBefore);
+  assert.equal(vala.archiveImages.length,13);
+  const html=fs.readFileSync(path.join(root,'gardar/wahlagarden-valagarden-jon-nilsgard/index.html'),'utf8');
+  assert.match(html,/id="boendehistorik"/);
+  assert.match(html,/Möjligt äldre släktled \(ännu inte bevisat\)/);
+  assert.match(html,/A0006211_00359/);
+  for(const slug of ['borge-nilsson-valagarden','karin-borgesdotter-valagarden','gunnil-borgesdotter-valagarden','anders-persson-valagarden']){
+    const personPath=path.join(root,'personer',slug,'index.html');
+    assert.ok(fs.existsSync(personPath),slug);
+    assert.match(fs.readFileSync(personPath,'utf8'),/Källor/);
+  }
+});

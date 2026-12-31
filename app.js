@@ -1602,6 +1602,12 @@ function renderPlaceDetail(id){
           <h3>Tidslinje</h3>
           ${detailTimelineHTML(timeline)}
         </section>
+        ${place.residenceTimeline?.length ? `<section class="detail-section" id="boendehistorik">
+          <h3>Släktens boende på Valagården</h3>
+          <p class="detail-story">Axels släktled på Valagården, från Mårten till idag. Tidslinjen skiljer mellan belagt boende, familjeuppgifter och brukande. Andra gårdshushåll ingår inte.</p>
+          ${detailTimelineHTML(place.residenceTimeline)}
+          ${place.possibleFamilyResidenceTimeline?.length ? `<h3>Möjligt äldre släktled (ännu inte bevisat)</h3>${detailTimelineHTML(place.possibleFamilyResidenceTimeline)}${detailPersonLinks((place.familyResearchPersonIds || []).filter(id=>PEOPLE[id]),"Inga personkort ännu.")}` : ""}
+        </section>` : ""}
         <section class="detail-section" id="bilder">
           <h3>Bilder</h3>
           ${place.id==="wahlagarden"?'<p class="detail-story">Kartorna visar Valagårdens äldre gårdsmiljö och Träslövs omgivningar. Jämför <a href="https://historiskakartor.lantmateriet.se/hk/viewer/share/M70-15:3/4c4d535f4d37302d31353a33/lms2/LMS/Tr%C3%A4sl%C3%B6vs%20socken%20Tr%C3%A4sl%C3%B6v%20nr%201-19/Storskifte">storskiftesakten M70-15:3 (1808)</a> och <a href="https://varberg.se/download/18.4a8d364219b24c132212f496/1765880472361/Bilaga%203.%20Landskapshistorisk%20utredning%20inom%20blivande%20naturreservatet%20Nedreg%C3%A5rden%20Varbergs%20kommun%2C%20Hallands%20l%C3%A4n_mask.pdf#page=9">Varbergs kommuns landskapshistoriska utredning</a>. Nedregården är en separat gårdsmiljö, inte Valagården.</p>':""}
@@ -4073,6 +4079,7 @@ function applySharedSnapshot(snapshot){
   Object.entries(manualData.edits).forEach(([id,edit])=>{
     if(!knownSharedIds.people.has(id)) applyManualPersonEdit(id,edit);
   });
+  if(typeof applyValagardenResearch20261231 === "function") applyValagardenResearch20261231();
   applySharedDeletions(unavailable);
   applySharedDeletions(snapshot.deleted);
   enrichChicagoAlbin();
