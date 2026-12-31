@@ -1635,7 +1635,8 @@ function renderPlaceDetail(id){
     </div>`;
   detail.classList.add('open');
   refreshPageIcons();
-  detail.scrollIntoView({behavior:'smooth',block:'start'});
+  const anchor = ['#boendehistorik','#bilder','#gardslaget-1706'].includes(location.hash) ? detail.querySelector(location.hash) : null;
+  (anchor || detail).scrollIntoView({behavior:anchor ? 'auto' : 'smooth',block:'start'});
   return true;
 }
 function emigrantBranchStatus(branch){
