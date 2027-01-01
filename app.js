@@ -1533,6 +1533,12 @@ function historicalPlaceLocationHTML(placeId, headingLevel){
   </section>`;
 }
 
+function valagardenPhotoResearchHTML(place){
+  if(place.id!=="wahlagarden" || !place.historicalPhotoResearch?.length) return "";
+  const links=items=>`<ul class="evidence-list">${items.map(item=>`<li class="evidence-item uncertain"><a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.label)}</a><br>${escapeHtml(item.description)}</li>`).join("")}</ul>`;
+  return `<div class="detail-story" id="historiska-flygfoton"><h3>Historiska flygfoton</h3><p>De två daterade bilderna från 1963 och 1976 visas i galleriet. Datakälla <a href="https://www.lantmateriet.se/sv/kartor/vara-karttjanster/min-karta/">Lantmäteriets Min karta</a>. ©Lantmäteriet. Beskurna skärmklipp enligt <a href="https://creativecommons.org/licenses/by/4.0/deed.sv">CC BY 4.0</a>. Fotograferingsåren har kontrollerats i <a href="https://karta.varberg.se/historiska-fonstret/">Varbergs historiska fönster</a>.</p><h4>Sannolika fotografier från 1950-talet – externa original</h4><p>Fotografierna är länkade till Flygfotohistorias arkiv eftersom rättigheterna är förbehållna. Identifieringarna är ännu inte slutligt bekräftade.</p>${links(place.historicalPhotoResearch)}<h4>Äldre flygnegativ – ännu inte identifierade</h4><p>Arkivspår i Lantmäteriets GeoLex. De är inte bekräftade fotografier av själva Valagården.</p>${links(place.olderAerialNegatives||[])}</div>`;
+}
+
 function renderPlaceDetail(id){
   const place = PLACES.find(p=>p.id===id); if(!place) return false;
   const coverImage = place.coverImage || "";
@@ -1612,6 +1618,7 @@ function renderPlaceDetail(id){
           <h3>Bilder</h3>
           ${place.id==="wahlagarden"?'<p class="detail-story">Kartorna visar Valagårdens äldre gårdsmiljö och Träslövs omgivningar. Jämför <a href="https://historiskakartor.lantmateriet.se/hk/viewer/share/M70-15:3/4c4d535f4d37302d31353a33/lms2/LMS/Tr%C3%A4sl%C3%B6vs%20socken%20Tr%C3%A4sl%C3%B6v%20nr%201-19/Storskifte">storskiftesakten M70-15:3 (1808)</a> och <a href="https://varberg.se/download/18.4a8d364219b24c132212f496/1765880472361/Bilaga%203.%20Landskapshistorisk%20utredning%20inom%20blivande%20naturreservatet%20Nedreg%C3%A5rden%20Varbergs%20kommun%2C%20Hallands%20l%C3%A4n_mask.pdf#page=9">Varbergs kommuns landskapshistoriska utredning</a>. Nedregården är en separat gårdsmiljö, inte Valagården.</p>':""}
           ${detailImagesHTML(place)}
+          ${valagardenPhotoResearchHTML(place)}
         </section>
         <section class="detail-section">
           <h3>Källor</h3>

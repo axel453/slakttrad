@@ -737,7 +737,7 @@ test('Valagården public source gallery survives an older shared row without rep
   vm.runInContext(fs.readFileSync(path.join(root,'data.js'),'utf8')+'\nglobalThis.vala=PLACES.find(place=>place.id==="wahlagarden");',dataContext);
   const vala=copy(dataContext.vala);
   const archive=vala.archiveImages;
-  assert.equal(archive.length,13);
+  assert.equal(archive.length,15);
   const ctx=appContext(snapshot({},[],[vala]));
   ctx.PERSON_PLACEHOLDER='/assets/person-placeholder.svg';
   vm.runInContext("const IMAGE_CATEGORY_LABELS={person:'Personporträtt',document:'Dokument',object:'Föremål',place:'Gård eller plats'};",ctx);
@@ -745,7 +745,7 @@ test('Valagården public source gallery survives an older shared row without rep
   ctx.applySharedSnapshot(snapshot({},[],[{id:'wahlagarden',name:vala.name,visibility:'public',images:[{src:'/family.jpg',caption:'Valagården sep 2024'},archive[0]]}]));
   const sharedPlace=ctx.PLACES.find(row=>row.id==='wahlagarden');
   const rows=copy(ctx.normalizedImages(sharedPlace));
-  assert.equal(rows.length,14);
+  assert.equal(rows.length,16);
   assert.equal(rows[0].src,'/family.jpg');
   assert.equal(rows.filter(row=>row.src===archive[0].src).length,1);
   const farm=fs.readFileSync(path.join(root,'gardar/wahlagarden-valagarden-jon-nilsgard/index.html'),'utf8');
@@ -773,12 +773,21 @@ test('Valagården family residence timeline separates evidence and proposed ance
   assert.ok(vala.residenceTimeline.every(([,line])=>!line.includes('Börge Andersson')&&!line.includes('Anders Larsson')&&!line.includes('Sven Andersson')));
   assert.match(vala.possibleFamilyResidenceTimeline[0][1],/inte bevisat/);
   const copyBefore=JSON.stringify(vala.residenceTimeline);
+  // An older database row can still carry its own archiveImages field.
+  const olderGallery=vala.archiveImages.filter(image=>!image.src.includes('valagarden-flygfoto'));
+  vala.archiveImages=[...olderGallery,{src:'/independent-source.jpg',caption:'Ytterligare arkivbild',category:'document'}];
+  vala.historicalPhotoResearch=[];
+  dataContext.refresh();
+  assert.equal(vala.archiveImages.length,16);
+  assert.equal(vala.historicalPhotoResearch.length,2);
+  assert.ok(vala.archiveImages.some(image=>image.src==='/independent-source.jpg'));
+  vala.archiveImages=olderGallery;
   vala.story=['Äldre redigerad berättelse']; vala.facts=[]; vala.timeline=[]; vala.sources=[];
   dataContext.refresh();dataContext.refresh();
   assert.ok(vala.story.includes('Äldre redigerad berättelse'));
   assert.equal(vala.story.filter(line=>line.includes('första säkra mantalsposten')).length,1);
   assert.equal(JSON.stringify(vala.residenceTimeline),copyBefore);
-  assert.equal(vala.archiveImages.length,13);
+  assert.equal(vala.archiveImages.length,15);
   const html=fs.readFileSync(path.join(root,'gardar/wahlagarden-valagarden-jon-nilsgard/index.html'),'utf8');
   assert.match(html,/id="boendehistorik"/);
   assert.match(html,/Möjligt äldre släktled \(ännu inte bevisat\)/);
@@ -788,4 +797,27 @@ test('Valagården family residence timeline separates evidence and proposed ance
     assert.ok(fs.existsSync(personPath),slug);
     assert.match(fs.readFileSync(personPath,'utf8'),/Källor/);
   }
+});
+
+
+test('Valagården historical aerial images preserve attribution and candidate links without republishing them',()=>{
+  const farm=fs.readFileSync(path.join(root,'gardar/wahlagarden-valagarden-jon-nilsgard/index.html'),'utf8');
+  for(const year of ['1963','1976']){
+    const src=`/assets/maps/valagarden/valagarden-flygfoto-${year}.jpg`;
+    assert.ok(fs.existsSync(path.join(root,src)));
+    assert.match(farm,new RegExp(`${year} – Valagården från luften`));
+    assert.ok(farm.includes(src));
+  }
+  assert.match(farm,/Datakälla Lantmäteriets Min karta/);
+  assert.match(farm,/©Lantmäteriet/);
+  assert.match(farm,/beskuret skärmklipp, CC BY 4\.0/);
+  assert.match(farm,/creativecommons\.org\/licenses\/by\/4\.0/);
+  assert.match(farm,/historiska-fonstret/);
+  assert.match(farm,/ASA 4655 21 \(1950–1957\) – sannolikt Valagården/);
+  assert.match(farm,/ASA 4655 23 \(1950–1957\) – möjlig andra vinkel/);
+  assert.match(farm,/Äldre flygnegativ – ännu inte identifierade/);
+  assert.match(farm,/href="https:\/\/www\.flygfotohistoria\.se\/bilder\/184494\?album_id=4770"/);
+  assert.match(farm,/href="https:\/\/www\.flygfotohistoria\.se\/bilder\/186446\?album_id=4770"/);
+  assert.doesNotMatch(farm,/src="https:\/\/[^" ]*flygfotohistoria/);
+  assert.doesNotMatch(farm,/Valagårdsgatan 12|Stallet 4/);
 });

@@ -1144,7 +1144,20 @@ appendUniqueArchiveDetails(valagardenArchive,{
 });
 // Fixed, cited public historical material belongs beside the editable family photos.
 // Keeping it separate prevents an older shared place row from masking the source archive.
-valagardenArchive.archiveImages=[
+const valagardenHistoricalAerialImages = [
+  {src:"/assets/maps/valagarden/valagarden-flygfoto-1963.jpg",caption:"1963 – Valagården från luften. Bostadshus, ekonomibyggnader och gårdens äldre vägar. Datakälla Lantmäteriets Min karta. ©Lantmäteriet, beskuret skärmklipp, CC BY 4.0. Fotograferingsåret kontrollerat i Varbergs historiska fönster.",category:"place"},
+  {src:"/assets/maps/valagarden/valagarden-flygfoto-1976.jpg",caption:"1976 – Valagården från luften. Samma gårdsläge, tretton år senare. Datakälla Lantmäteriets Min karta. ©Lantmäteriet, beskuret skärmklipp, CC BY 4.0. Fotograferingsåret kontrollerat i Varbergs historiska fönster.",category:"place"}
+];
+const valagardenHistoricalPhotoResearch = [
+  {label:"ASA 4655 21 (1950–1957) – sannolikt Valagården",url:"https://www.flygfotohistoria.se/bilder/184494?album_id=4770",description:"Vägarnas sträckning, gårdstun och takformer överensstämmer väl med den daterade flygbilden från 1963. Bildarkivet saknar koordinater; identifieringen är inte slutligt bekräftad."},
+  {label:"ASA 4655 23 (1950–1957) – möjlig andra vinkel",url:"https://www.flygfotohistoria.se/bilder/186446?album_id=4770",description:"Vägar och byggnader liknar gårdsmiljön på den första bilden och i 1963 års flygbild. Bildarkivet saknar koordinater; samma gård är en sannolik, ännu obekräftad tolkning."}
+];
+const valagardenOlderAerialNegatives = [
+  {label:"18 juni 1944 – Nv_44_01_04",url:"https://geolex.lantmateriet.se/sercxi-metadata/preview.html?id=Nv_44_01_04&url=https://api.lantmateriet.se/distribution/produkter/tumnagel/v1/",description:"Täckningen av Valagården är osäker."},
+  {label:"14 maj 1949 – N_49_16a_04",url:"https://geolex.lantmateriet.se/sercxi-metadata/preview.html?id=N_49_16a_04&url=https://api.lantmateriet.se/distribution/produkter/tumnagel/v1/",description:"Sannolik täckning; gårdsbyggnaderna har ännu inte kunnat identifieras i lågupplöst förhandsvisning."},
+  {label:"1950 – N_50_15_06",url:"https://geolex.lantmateriet.se/sercxi-metadata/preview.html?id=N_50_15_06&url=https://api.lantmateriet.se/distribution/produkter/tumnagel/v1/",description:"Sannolik täckning; gården och exakt fotograferingsdatum har inte bekräftats."}
+];
+const valagardenOriginalArchiveImages=[
   {src:"/assets/valagarden-1706-original.jpg",caption:"Träslövs by 1706, originalblad 1, M70-15:1. Lantmäteristyrelsens arkiv, Arkivkopia/Internet Archive.",category:"document"},
   {src:"/assets/valagarden-1706-abor.jpg",caption:"Utsnitt ur Circumstantia litt. a, M70-15:1 (1706). Swen Andersson och Anders Persson (preliminär läsning av andra patronymet). Utsnitt av originalet.",category:"document"},
   {src:"/assets/maps/valagarden/1706-traslov-nr-5-valagarden.jpg",caption:"1706 – Träslöv nr 5. Kartutsnitt över Valagårdens äldre gårdsmiljö, M70-15:1. Pär Connelid, Varbergs kommun, figur 2, PDF-sida 7.",category:"document"},
@@ -1159,6 +1172,7 @@ valagardenArchive.archiveImages=[
   {src:"/assets/maps/valagarden/1839-1840-traslov-digitaliserad-karta.jpg",caption:"1839–40 – Åkrar och bebyggelse i Träslöv: utredningens digitaliserade tolkning av skifteskartan, Pär Connelid, Varbergs kommun, figur 8, PDF-sida 12. Modern tolkning, inte originalkarta.",category:"document"},
   {src:"/assets/maps/valagarden/nedregarden-dronarbild-fem-gardslagen.jpg",caption:"Nedregården – drönarfoto med fem äldre gårdslägen. Pär Connelid, Varbergs kommun, figur 6, PDF-sida 11. Miljöbild av Nedregården, inte foto av Valagården.",category:"place"}
 ];
+valagardenArchive.archiveImages=[...valagardenHistoricalAerialImages,...valagardenOriginalArchiveImages];
 valagardenArchive.timeline.sort((a,b)=>a[0].localeCompare(b[0],"sv"));
 
 // Källfynd 2026-12-26–28: historiska gårdar och öppna emigrantspår.
@@ -1283,6 +1297,15 @@ function applyValagardenResearch20261231(){
   appendUniqueArchiveDetails(n,{story:["Nygårds äldre hushållslista innehåller sannolikt Börge Börjesson och flera familjemedlemmar. En begravning 1699 med åldersuppgift pekar på att grundlistan kan ha upprättats omkring 1691, inte vid sekelskiftet. Mantalen 1697 och 1700 nämner sannolikt Börge Börjesson på Nygård; Anders Persson har inte säkert återfunnits där. Därför kvarstår Mårtens födelse på Nygård som sekundär uppgift, inte originalbevis."],timeline:[["1697–1700","Börge Börjesson framträder i mantalen; ingen säker Anders Persson på Nygårdsraden."]],sources:[refs.nlist,refs.n1697,refs.n1700]});
   const v=PLACES.find(p=>p.id==="wahlagarden");
   if(!v) return;
+  // Preserve the cited public archive independently of editable family photos and older shared data.
+  const fixedArchive=[...valagardenHistoricalAerialImages,...valagardenOriginalArchiveImages];
+  v.archiveImages=[...fixedArchive,...(v.archiveImages||[]).filter(image=>!fixedArchive.some(fixed=>fixed.src===image.src))];
+  v.historicalPhotoResearch=valagardenHistoricalPhotoResearch;
+  v.olderAerialNegatives=valagardenOlderAerialNegatives;
+  appendUniqueArchiveDetails(v,{sources:[
+    "Lantmäteriets Min karta, historiska ortofoton (referensår 1960 och 1975). ©Lantmäteriet, beskurna skärmklipp, CC BY 4.0: https://www.lantmateriet.se/sv/kartor/vara-karttjanster/min-karta/",
+    "Varbergs historiska fönster, flygbildslager 1963 och 1976; datering av samma utsnitt: https://karta.varberg.se/historiska-fonstret/"
+  ]});
   replaceRows(v,"facts",row=>row[0]==="Tidigaste originalspår för familjen");
   replaceRows(v,"story",row=>row.startsWith("Den första säkra och tydligt dokumenterade kopplingen för den direkta linjen")||row.startsWith("Den säkra släktkedjan börjar med att Mårten")||row.startsWith("V125 flyttar det tidigaste")||row.startsWith("Omkring år 1700 visar det äldre materialet två skilda hushållsgrupper"));
   replaceRows(v,"timeline",row=>row[0]==="1740-08-08"&&row[1].includes("originalnotisen är ännu inte kontrollerad"));
